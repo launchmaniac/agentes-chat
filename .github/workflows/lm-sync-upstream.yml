@@ -1,0 +1,40 @@
+# Launch Maniac fork: keeps main equal to agentes-chat/agentes-chat main, once a day (01:23 PST) or on demand.
+# Secret SYNC_TOKEN = fine-grained token, this repository only, Contents + Workflows read and write. Upstream edits its
+# workflow files almost daily and the built-in Actions token may not push those, so the merge uses SYNC_TOKEN.
+# The second step keeps upstream's own workflows switched off here: they build and publish upstream's apps.
+name: lm-sync-upstream
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: lm-sync-upstream
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Merge upstream main into this fork's main
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || { echo "::error::the repository secret SYNC_TOKEN is not set"; exit 1; }
+          gh api -X POST "repos/$REPO/merge-upstream" -f branch=main --jq '"\(.merge_type): \(.message)"'
+      - name: Keep upstream's workflows switched off in this fork
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/actions/workflows" \
+            --jq '.workflows[] | select(.state == "active" and .path != ".github/workflows/lm-sync-upstream.yml") | "\(.id) \(.path)"' |
+          while read -r id path; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$id/disable"
+            echo "switched off: $path"
+          done
