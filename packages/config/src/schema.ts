@@ -289,6 +289,12 @@ export const envVars = {
       "Forces sign-up open: anyone can create an account. When off (default), the **first** account can sign up (it becomes owner of the installation), and after it sign-up is by invitation only until the operator API's sign-up mode is set to open, live, with no restart (ADR 0078). Keep it off on a self-hosted instance reachable from the internet.",
     section: "Sign-in",
   },
+  SESSION_IDLE_DAYS: {
+    schema: z.coerce.number().int().min(0).max(400).optional(),
+    description:
+      "Days a sign-in lasts without use (at most 400, the longest a browser keeps a cookie); each day it is used starts the count again. 0 = as long as a browser allows: only 400 days with no use at all end it (signing out, a new password, a block or deleting the account still end it at once). Unset: 0 on a self-hosted server, 90 on agentes.chat Cloud.",
+    section: "Sign-in",
+  },
   OWNER_CLAIM_SHA256: {
     schema: z
       .string()
@@ -477,28 +483,6 @@ export const envVars = {
     description:
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
     section: "Agents",
-  },
-  SCREEN_JUDGMENTS: {
-    schema: z.enum(["full", "small", "shadow"]).default("small"),
-    description:
-      "What an agent's screen checks and finds send the judge. `small` (default): what matters of a long page (its top, what changed, the lines with the check's words), and no judgment when the quoted words a check names are on the screen. `full`: the whole page, up to 60k characters. `shadow`: both at once; `full` decides, `small` is only compared, and each judgment writes a `screen judgment shadow` log line (a warning when they disagree) with both decisions and sizes, never the page's text. `shadow` asks the judge twice. Applies to `SCREEN_JUDGMENTS_ORGS`.",
-    section: "Agents",
-  },
-  SCREEN_JUDGMENTS_ORGS: {
-    schema: z
-      .string()
-      .optional()
-      .transform((value) =>
-        value
-          ?.split(",")
-          .map((entry) => entry.trim())
-          .filter(Boolean),
-      )
-      .pipe(z.array(z.uuid()).optional()),
-    description:
-      "The organization ids (separated by commas) that get `SCREEN_JUDGMENTS`; every other organization gets `full`. Unset (default): every organization gets it.",
-    section: "Agents",
-    example: "00000000-0000-4000-8000-000000000000",
   },
   OPENAI_CHEAP_MODEL: {
     schema: modelId.default("gpt-6-luna"),
@@ -1581,13 +1565,13 @@ export const envVars = {
     section: "Usage report",
   },
   ANALYTICS_API_URL: {
-    schema: z.url().optional(),
+    schema: z.url().optional().catch(undefined),
     description:
-      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
+      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch. No `ANALYTICS_*` value ever stops the server: one that isn't valid, or set without this one, is left unused, with a warning at start.",
     section: "Product analytics",
   },
   ANALYTICS_API_KEY: {
-    schema: z.string().min(1).max(500).optional(),
+    schema: z.string().min(1).max(500).optional().catch(undefined),
     description:
       "The collector's key (`ANALYTICS_API_URL`), sent as `Authorization: Bearer <key>`. This server's alone: no app ever gets it.",
     section: "Product analytics",
@@ -1597,7 +1581,8 @@ export const envVars = {
     schema: z
       .string()
       .regex(/^[A-Za-z0-9_]{1,16}$/)
-      .default("pa_"),
+      .default("pa_")
+      .catch("pa_"),
     description:
       "The prefix of the web tracker's cookies and stored keys: `<prefix>vid` (the visitor, a year), `<prefix>sid` and `<prefix>sts` (the session, half an hour without anything), `<prefix>ref` and `<prefix>utm` (where the visit came from and its campaign). With `ANALYTICS_COOKIE_DOMAIN`, a website on that domain whose tracker uses the same names shares its visitor with the app, so a visit before sign-up joins the account.",
     section: "Product analytics",
@@ -1606,10 +1591,21 @@ export const envVars = {
     schema: z
       .string()
       .regex(/^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/)
-      .optional(),
+      .optional()
+      .catch(undefined),
     description:
       "The parent domain the web tracker's cookies go on (`.example.com`), shared with a website there. Unset: the browser's own storage, for this server's site alone.",
     section: "Product analytics",
+  },
+  ANALYTICS_WEB_SCRIPT_URL: {
+    schema: z
+      .url({ protocol: /^https$/ })
+      .optional()
+      .catch(undefined),
+    description:
+      "An extra analytics script for the web app (an https address), loaded only for signed-in people with analytics on. Unset (default): none.",
+    section: "Product analytics",
+    example: "https://example.com/analytics.js",
   },
   LOG_LEVEL: {
     schema: z.enum(["debug", "info", "warn", "error"]).default("info"),
