@@ -117,6 +117,18 @@ export const envVars = {
     section: "Server",
     example: "https://chat.example.com",
   },
+  DRIVE_PUBLIC_URL: {
+    schema: z
+      .string()
+      .trim()
+      .transform((url) => url.replace(/\/+$/, ""))
+      .refine(isOrigin, "must be an http or https origin such as https://files.example.com, with no path")
+      .optional(),
+    description:
+      "Optional origin for anonymous Drive links, including direct file URLs for agents. Point this host at the same server's /api/public-drive/, /s/ and /assets/ without a sign-in gate. It grants no app access. Unset: use the workspace's registered host or PUBLIC_URL.",
+    section: "Server",
+    example: "https://files.example.com",
+  },
   EXTRA_TRUSTED_ORIGINS: {
     schema: z
       .string()
@@ -1377,6 +1389,49 @@ export const envVars = {
     section: "Chat",
     example: "<output of openssl rand -base64 48>",
     secret: true,
+  },
+  VOICE_REPLY_URL: {
+    schema: z.url().optional(),
+    description:
+      "The calls' reply model (ADR 0298): the base address of an endpoint speaking `VOICE_REPLY_STYLE`'s API that agents' spoken answers in calls and the calls' recaps use, ahead of the workspace's own models, so a workspace with no API key of its own can still talk in a call. Only calls use it: never routing, agents' runs or anything else, and workspaces are never offered it. Each call goes through the Model Gateway and is recorded with the workspace and the agent at `VOICE_REPLY_PRICES`. On agentes.chat Cloud it must be a public https address, like workspaces' own endpoints. Needs `VOICE_REPLY_API_KEY`, `VOICE_REPLY_MODEL` and `VOICE_REPLY_PRICES`. Unset (default): calls use the workspace's own models.",
+    section: "Chat",
+    example: "https://api.example.com/v1",
+  },
+  VOICE_REPLY_STYLE: {
+    schema: z.enum(["openai", "anthropic"]).optional(),
+    description:
+      "The API the calls' reply model endpoint speaks, as for workspaces' own endpoints: `openai` (default), Chat Completions, with `VOICE_REPLY_URL` the address requests go to `/chat/completions` under, version path included (`https://api.example.com/v1`); or `anthropic`, the Messages API, with `VOICE_REPLY_URL` the address without `/v1` (`https://api.example.com`; requests go to `/v1/messages`), which caches the prompt and turns thinking off for spoken answers where the model allows. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    example: "openai",
+  },
+  VOICE_REPLY_API_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The key the calls' reply model endpoint asks for, sent as `Authorization: Bearer` (`openai`) or `x-api-key` (`anthropic`). Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    secret: true,
+  },
+  VOICE_REPLY_MODEL: {
+    schema: z.string().trim().min(1).max(200).optional(),
+    description: "The model id sent to the calls' reply model endpoint. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+  },
+  VOICE_REPLY_PRICES: {
+    schema: z
+      .string()
+      .regex(
+        /^\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*$/,
+        "must be two prices in US dollars per million tokens, input then output, such as 0.1,0.4",
+      )
+      .transform((value) => {
+        const [input = 0, output = 0] = value.split(",").map(Number);
+        return { input, output };
+      })
+      .optional(),
+    description:
+      "What the calls' reply model costs, in US dollars per million tokens: input, then output, comma-separated. Its calls' usage is recorded at these prices. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    example: "0.1,0.4",
   },
   SURFACE_NAME: {
     schema: z.string().trim().min(1).max(32).optional(),

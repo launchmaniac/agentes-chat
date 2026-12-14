@@ -262,9 +262,8 @@ describe("agent page: its files", () => {
     expect(card.textContent).toContain("Corrige o checkout com carrinho vazio");
     // Another agent's file isn't here.
     expect(card.textContent).not.toContain("Organograma do time");
-    // Which files show is the title's ⓘ, not a second line under the list.
-    expect(hintText(card, "Arquivos da Ada")).toBe("Só aparecem arquivos de conversas que você vê.");
-    expect(card.querySelector(".agp-files__note")).toBeNull();
+    // The title alone: no line under it, no ⓘ.
+    expect(card.querySelector(".ac-hint")).toBeNull();
     expect(within(card).getByRole("radiogroup", { name: "Tipo" })).toBeTruthy();
   });
 
@@ -1195,7 +1194,8 @@ describe("agent page: Run code on a computer brain (ADR 0252 addendum)", () => {
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.brain = { kind: "claude_code", model: "Sonnet" };
     await open(state);
-    expect(runCodeRow().textContent).toContain(LOCKED);
+    // The full explanation belongs below the level control, where it can use the whole row.
+    expect(runCodeRow().querySelector(".ac-mediarow__body")?.textContent).toContain(LOCKED);
     cleanup();
 
     await open();
