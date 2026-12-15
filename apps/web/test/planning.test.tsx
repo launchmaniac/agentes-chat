@@ -705,8 +705,8 @@ describe("Issue detail", () => {
   test("Pedir à Ada: assigns the agent, moves to Em andamento and logs it", async () => {
     await go("issues/131");
     const ask = screen().getByRole("region", { name: "Pedir a um agente" });
-    expect(ask.textContent).toContain("Pedir à Ada para fazer esta tarefa");
-    expect(ask.textContent).toContain("A Ada lê o que precisa, comenta o plano aqui e faz.");
+    // Its buttons alone: no title over them, no sentence about how the agent works.
+    expect(ask.textContent).not.toContain("comenta o plano aqui");
     await click(within(ask).getByRole("button", { name: "Pedir à Ada" }));
     await settle(6);
     expect(screen().queryByRole("region", { name: "Pedir a um agente" })).toBeNull();
@@ -862,7 +862,8 @@ describe("Rotinas", () => {
     // Two lines: its name, then when it runs and the next run. Where it delivers and its runs are in its details.
     expect(weekly.textContent).not.toContain("entrega em #eng");
     expect(weekly.textContent).toContain("Toda semana, seg, às 09:00");
-    expect(weekly.textContent).toMatch(/Próxima/);
+    // When it runs next: "Roda agora" in the minute it is due (Mondays at 12:00 UTC), else its time.
+    expect(weekly.textContent).toMatch(/Próxima|Roda agora/);
     // No money on the rows.
     expect(weekly.textContent).not.toContain("US$");
     expect(within(weekly).queryByRole("img", { name: /^(Últimas execuções|Nenhuma execução)/ })).toBeNull();
@@ -1183,19 +1184,19 @@ describe("Calendário", () => {
     const api = createFakeApi(seedState());
     const monday = mondayOf(new Date());
     await api.issues.create(ORG_ID, { title: "Fechar a release", dueDate: toYmd(monday) });
-    await go("calendar", api);
+    await go("calendar?view=week", api);
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getByRole("button", { name: "#133 Fechar a release, dia todo" })).toBeTruthy();
-    // The workspace's routines live on their own page: none of their runs is on the calendar.
+    expect(screen().getByRole("button", { name: /^Prazos de tarefas · seg/ })).toBeTruthy();
+    // Routine forecasts never occupy slots on the time grid.
     expect(screen().queryByRole("button", { name: /Resumo da semana|Erros do Sentry/ })).toBeNull();
 
     await openPanel();
     const filters = screen().getByRole("group", { name: "Filtros" });
     expect(within(filters).queryByRole("button", { name: /^Rotinas/ })).toBeNull();
     await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
-    expect(screen().queryByRole("button", { name: /Fechar a release/ })).toBeNull();
+    expect(screen().queryByRole("button", { name: /^Prazos de tarefas ·/ })).toBeNull();
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
     // "Dias úteis": Monday to Friday only.
     await click(screen().getByRole("button", { name: "Dias úteis" }));
@@ -1203,7 +1204,7 @@ describe("Calendário", () => {
   });
 
   test("an event opens its details in a popover; an agent's proposal is confirmed by a person", async () => {
-    await go("calendar");
+    await go("calendar?view=week");
     await click(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" }));
     await settle(2);
     const details = screen().getByRole("region", { name: "Daily de produto" });
@@ -1231,12 +1232,13 @@ describe("Calendário", () => {
 });
 
 describe("sidebar", () => {
-  test("Issues, Rotinas and Calendário are in the workspace navigation", async () => {
-    await go("issues");
+  test("Routines shares the calendar entry unless pinned separately", async () => {
+    await go("routines");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    expect(within(nav).queryByRole("link", { name: "Rotinas" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Calendário" }).getAttribute("aria-current")).toBe("page");
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Rotinas", "routines"],
       ["Calendário", "calendar"],
     ]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);

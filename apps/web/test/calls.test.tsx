@@ -109,6 +109,54 @@ describe("calls in a conversation", () => {
     expect(state.calls.some((c) => c.method === "calls.inviteAgent" && c.args[1] === ATLAS_ID)).toBe(true);
   });
 
+  test("invite an agent: a search over the rows, and the inviting row stays, off, with the loader after its words", async () => {
+    const state = voiceChannel(seedState());
+    // The worst case the rows must hold: a long name and a long role, whole.
+    const like = state.agents.find((a) => a.id === ADA_ID);
+    if (like)
+      state.agents.push({
+        ...like,
+        id: "00000000-0000-4000-8000-0000000000d9",
+        name: "Maximiliano Bartholomew Fitzgerald",
+        handle: "maximiliano",
+        role: "Suporte para as contas corporativas na Europa e na Ásia",
+      });
+    state.voiceCalls = fakeVoiceCalls();
+    const api = createFakeApi(state);
+    let answer = () => {};
+    const invited = api.calls.inviteAgent;
+    api.calls.inviteAgent = (...args) =>
+      new Promise((ok) => {
+        answer = () => ok(invited(...args));
+      });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(6);
+    await click(screen().getAllByRole("button", { name: "Iniciar chamada" })[0] as HTMLElement);
+    await click(within(stage()).getByRole("button", { name: "Convidar um agente" }));
+    const dialog = screen().getByRole("dialog", { name: "Convidar um agente" });
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar agente" });
+    await act(async () => fireEvent.change(search, { target: { value: "atl" } }));
+    expect(within(dialog).queryByRole("button", { name: /Ada/ })).toBeNull();
+    await act(async () => fireEvent.change(search, { target: { value: "" } }));
+    const atlas = within(dialog).getByRole("button", { name: /Atlas/ });
+    const ada = within(dialog).getByRole("button", { name: /Ada/ });
+    const slot = atlas.querySelector(".ac-mediarow__busy");
+    // The row's own end column, not an item in the wrapping head, so a long role can't push it onto a line of its own.
+    expect(slot?.parentElement).toBe(atlas);
+    expect(slot?.childElementCount).toBe(0);
+    await click(atlas);
+    // The same row, off, its loader in the room it kept; the other rows off with it.
+    expect(within(dialog).getByRole("button", { name: /Atlas/ })).toBe(atlas);
+    expect(atlas.getAttribute("aria-busy")).toBe("true");
+    expect(atlas.querySelector(".ac-mediarow__busy")).toBe(slot);
+    expect(slot?.childElementCount).toBe(1);
+    expect(atlas.closest("fieldset")?.disabled).toBe(true);
+    expect(ada.getAttribute("aria-busy")).toBeNull();
+    await act(async () => answer());
+    await settle(6);
+    expect(screen().queryByRole("dialog", { name: "Convidar um agente" })).toBeNull();
+  });
+
   test("outside a voice channel: a bar with who is in the call, and its controls and Open in one row", async () => {
     const state = withCall(seedState(), { speaking: [`a:${ADA_ID}`] });
     const eng = state.channels.find((c) => c.id === ENG_ID);
@@ -270,6 +318,27 @@ describe("a call ringing me from a DM I don't have yet", () => {
     await settle(6);
     const dialog = screen().getByRole("dialog", { name: "Atlas está ligando" });
     expect(dialog.textContent).not.toContain("Chamada de voz");
+  });
+});
+
+describe("answering a call from a DM with no message yet", () => {
+  test("Answer opens that DM at its own address, not a channel that doesn't exist", async () => {
+    const state = withCall(seedState());
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    const ring = {
+      type: "call.ringing",
+      callId: "call-dm",
+      channelId: "dm-u-joao",
+      from: { kind: "person", id: "u-joao" },
+    };
+    const socket = r.sockets.sockets.find((s) => s.url.includes("/api/ws")) ?? r.sockets.last();
+    await act(async () => socket.open());
+    await act(async () => socket.push({ type: "event", scope: "user", event: ring }));
+    await settle(6);
+    await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Atender" }));
+    await settle(6);
+    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/person/u-joao`);
   });
 });
 

@@ -273,10 +273,12 @@ export {
 export {
   DayDivider,
   Message,
+  MessageBubbleEnd,
   type MessageLook,
   MessageLookContext,
   type MessageProps,
   MessageText,
+  MessageVia,
 } from "./components/Message";
 export { stopPlayback } from "./components/media-playback";
 export {
@@ -405,6 +407,8 @@ export {
   List,
   ListRow,
   type ListRowProps,
+  MediaRowButton,
+  type MediaRowButtonProps,
   Meter,
   Notice,
   OptionCard,
@@ -593,6 +597,7 @@ export {
   HEADER_AREA,
   headerField,
   isDarkSurface,
+  type SkyArea,
   type SkyHour,
   skyHourOf,
   starAt,

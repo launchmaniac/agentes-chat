@@ -841,9 +841,6 @@
   "chat.thread": {
     "value": "Thread"
   },
-  "chat.closed": {
-    "value": "closed"
-  },
   "chat.options": {
     "value": "Options"
   },
@@ -1899,9 +1896,6 @@
   },
   "agents.thinksWith": {
     "value": "Thinks with {{label}}"
-  },
-  "team.entry": {
-    "value": "Org chart and channels"
   },
   "team.sectorLead": {
     "value": "{{name}} leads"
@@ -3365,9 +3359,6 @@
   "issues.form.agentStarts": {
     "value": "The agent starts as soon as you create the task."
   },
-  "issues.form.details": {
-    "value": "Details"
-  },
   "issues.form.due": {
     "value": "Due"
   },
@@ -3473,9 +3464,6 @@
   "memory.all": {
     "value": "All"
   },
-  "memory.sky": {
-    "value": "Constellation"
-  },
   "memory.recent": {
     "value": "Just learned"
   },
@@ -3490,18 +3478,6 @@
   },
   "memory.of": {
     "value": "{{name}}'s memory"
-  },
-  "memory.line": {
-    "value": {
-      "one": "{{name}} · used {{count}} time",
-      "other": "{{name}} · used {{count}} times"
-    }
-  },
-  "memory.agentLine": {
-    "value": {
-      "one": "{{count}} memory",
-      "other": "{{count}} memories"
-    }
   },
   "memory.uses": {
     "value": {
@@ -3561,9 +3537,6 @@
   },
   "proposals.undoneByYou": {
     "value": "Undone by you"
-  },
-  "wiki.map": {
-    "value": "Page map"
   },
   "wiki.graph": {
     "value": "Connections"
@@ -4189,18 +4162,6 @@
   "intentAgents.uses.area.desktop": {
     "value": "Computer screen"
   },
-  "intentAgents.uses.asksYou": {
-    "value": "Merging and publishing ask for your approval, unless the agent never asks."
-  },
-  "intentAgents.uses.asksOwner": {
-    "value": "Merging and publishing ask for {{name}}'s approval, unless the agent never asks."
-  },
-  "intentAgents.uses.asksOwnerRole": {
-    "value": "Merging and publishing ask for approval from whoever holds {{role}}, unless the agent never asks."
-  },
-  "intentAgents.uses.asksAdmins": {
-    "value": "Merging and publishing ask for an admin's approval, unless the agent never asks."
-  },
   "intentAgents.uses.empty": {
     "value": "For now, only conversation."
   },
@@ -4218,12 +4179,6 @@
   },
   "outage.whoMany": {
     "value": "{{names}} are waiting for it"
-  },
-  "outage.tasks": {
-    "value": {
-      "one": "{{count}} task",
-      "other": "{{count}} tasks"
-    }
   },
   "outage.switch": {
     "value": "Switch computer"
@@ -4260,12 +4215,6 @@
   },
   "outage.sheet.title": {
     "value": "Switch the computer"
-  },
-  "outage.sheet.descOne": {
-    "value": "Choose where {{names}} works from now on."
-  },
-  "outage.sheet.descMany": {
-    "value": "Choose where {{names}} work from now on."
   },
   "outage.sheet.where": {
     "value": "Where to"
@@ -4593,9 +4542,6 @@
   },
   "computer.pick": {
     "value": "Choose a computer"
-  },
-  "computer.pickHelp": {
-    "value": "Pick one of the computers that are on."
   },
   "computer.noScreenHelp": {
     "value": "Allow its screen or browser in Access."
@@ -5676,10 +5622,6 @@
   "ai.stepOf": {
     "value": "{{step}} of {{total}}"
   },
-  "ai.forAgent": {
-    "value": "For {{name}}. The account stays on {{computer}}.",
-    "female": "For {{name}}. The account stays on {{computer}}."
-  },
   "ai.useOn": {
     "value": "Use on {{name}}",
     "female": "Use on {{name}}"
@@ -6747,9 +6689,6 @@
   "status.bySelfUntil": {
     "value": "Written by {{name}} · {{when}}"
   },
-  "dashboards.homeRow": {
-    "value": "Only you"
-  },
   "dashboards.create": {
     "value": "Create"
   },
@@ -6758,9 +6697,6 @@
   },
   "dashboards.pin.which": {
     "value": "Which chart"
-  },
-  "dashboards.organize.hint": {
-    "value": "Hold a widget to drag it, or use the arrows. Done saves the order."
   },
   "dashboards.organize.holdHint": {
     "value": "Hold and drag to move it."
@@ -6786,9 +6722,6 @@
   "dashboards.unpinned": {
     "value": "Unpinned"
   },
-  "dashboards.widget.caresFor": {
-    "value": "{{name}} looks after it"
-  },
   "dashboards.widget.refreshing": {
     "value": "{{name}} is updating it."
   },
@@ -6804,9 +6737,6 @@
   "dashboards.widget.routine": {
     "value": "Its routine"
   },
-  "dashboards.widget.onBoard": {
-    "value": "Where it is"
-  },
   "dashboards.widget.title": {
     "value": "Title"
   },
@@ -6815,6 +6745,33 @@
   },
   "dashboards.widget.titleSaved": {
     "value": "Title saved"
+  },
+  "dashboards.widget.screenAdd": {
+    "value": "Add to Home Screen"
+  },
+  "dashboards.widget.screenTitle": {
+    "value": "Home Screen widget"
+  },
+  "dashboards.widget.screenPrivacy": {
+    "value": "This widget will appear in your phone’s widget gallery. Anyone who sees your Home Screen can read its data."
+  },
+  "dashboards.widget.screenAllow": {
+    "value": "Allow this widget"
+  },
+  "dashboards.widget.screenStop": {
+    "value": "Stop showing data"
+  },
+  "dashboards.widget.screenIos": {
+    "value": "Touch and hold an empty spot on the Home Screen. Tap Edit, then Add Widget, or tap +. Search for agentes and add the widget."
+  },
+  "dashboards.widget.screenChoose": {
+    "value": "To choose what it shows, touch and hold the widget and tap Edit Widget."
+  },
+  "dashboards.widget.screenLatest": {
+    "value": "This iPhone shows the last widget you allowed."
+  },
+  "dashboards.widget.screenAndroid": {
+    "value": "Touch and hold an empty spot on the Home Screen. Tap Widgets, find agentes and choose your widget."
   },
   "dashboards.example.stats1": {
     "value": "Visitors"

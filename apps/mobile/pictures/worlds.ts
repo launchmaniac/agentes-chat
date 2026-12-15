@@ -3,6 +3,7 @@ import {
   type AiAccounts,
   type ApiClient,
   ApiError,
+  type AppNotification,
   type Approval,
   type BrowserProfile,
   type CodeSession,
@@ -17,11 +18,14 @@ import {
   type VaultItemDetail,
   type VaultOverview,
 } from "@agenteschat/client";
+import type { AppLocale } from "@agenteschat/i18n/locale";
 import { renameSheet, SYSTEM, setValues, sheetIds, sheetLocale, writeDocument } from "@agenteschat/live";
 import { type ExampleWords, exampleWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { macWith, planAccount, used } from "../../web/stories/agents/limits";
 import { bundle, installedStudio, packageStory, studioApps } from "../../web/stories/chat/agent-package";
+import { groupedMessages } from "../../web/stories/chat/grouped";
 import { lineOf, lodiOffers, OPEN_PAGE_WHY, openPageOffer } from "../../web/stories/chat/open-page";
+import { OVERNIGHT, VISITED_YESTERDAY } from "../../web/stories/chat/overnight";
 import { lodiViews, VIEW_TASK_TITLE, viewTask } from "../../web/stories/chat/view-chips";
 import { codeSession, codeTerminals } from "../../web/test/code-session-fixture";
 import {
@@ -44,6 +48,7 @@ import {
 } from "../../web/test/fake-api";
 import type { FakeSocket } from "../../web/test/fake-socket";
 import { notification } from "../../web/test/fakes/notifications";
+import { bubbleAlbum, bubbleFiles, bubbleRequests, bubbleTallPhoto, bubbleWork } from "./bubbles";
 
 /**
  * A made-up workspace a shot opens in (`screens.ts`), on the web tests' fake server seeded in English, as the web's
@@ -52,6 +57,8 @@ import { notification } from "../../web/test/fakes/notifications";
  */
 export type World = {
   signedIn: boolean;
+  /** Offline gallery images for this screenshot, keyed by fixed attachment id. */
+  gallery?: { pictures: Record<string, string>; note?: { id: string; name: string; text: string } };
   /** The fake's own sample files, wiki pages, skills and routines; off: none. */
   samples?: boolean;
   /** Changes the seeded (English) state; its return value replaces it. */
@@ -60,6 +67,8 @@ export type World = {
   prepare?: (api: ApiClient) => void;
   /** Frames pushed on the first socket once it is open (an agent at work: `agent.run`). */
   live?: (socket: FakeSocket) => void;
+  /** A notice that arrives while reading a different conversation. */
+  notice?: AppNotification;
   /**
    * What the world adds through the fake's own api before any screen reads it, and fixed ids for what the fake names
    * as it seeds (`mockId`: a name that changes with the order screens first read things): each key stands for the id
@@ -70,6 +79,10 @@ export type World = {
   forms?: true;
   /** The computers that went offline (`GET …/machines/outages`, read outside the api: host.tsx answers it). */
   outages?: MachineOutages;
+  /** The language the person picked (`/me`'s locale); English when unset. */
+  locale?: AppLocale;
+  /** When Walter last opened the workspace (ms): the day before the fake's now, and the first channel opened greets. */
+  lastVisit?: number;
 };
 
 const plain = (value: unknown): value is Record<string, unknown> =>
@@ -879,6 +892,7 @@ function workApi(api: ApiClient, phone = true) {
     ],
   } as unknown as NonNullable<ApiClient["browserProfiles"]>;
   const boards = fakeDashboardsOf.get(api);
+  if (boards) boards.defaultDashboardId = BOARD_ID;
   boards?.addBoard({
     id: BOARD_ID,
     title: "Acme today",
@@ -1317,6 +1331,11 @@ async function memberMade(api: ApiClient) {
  */
 function worst(state: FakeState) {
   work(state);
+  return longNames(state);
+}
+
+/** The longest names and an unbreakable email in whatever world `state` holds. */
+function longNames(state: FakeState) {
   const long = {
     ada: "Ada Lovelace, research and quarterly planning assistant",
     atlas: "Atlas Operations and Infrastructure on-call",
@@ -1590,9 +1609,56 @@ const statusWorld: World = {
   made: firstFile,
 };
 
+/**
+ * Walter's first channel of a new day (`ChannelWelcome` on the composer): his last visit was yesterday morning, and Ada
+ * and Atlas wrote in #eng overnight, as the web's day greeting stories have it.
+ */
+const dayGreetingWorld: World = {
+  signedIn: true,
+  lastVisit: VISITED_YESTERDAY,
+  state: (state) => {
+    state.messages.unshift(...OVERNIGHT);
+    return state;
+  },
+};
+
 export const WORLDS: Record<string, World> = {
+  "bubble-requests": bubbleRequests,
+  "bubble-work": bubbleWork,
+  "bubble-files": bubbleFiles,
+  "bubble-album": bubbleAlbum,
+  "bubble-tall-photo": bubbleTallPhoto,
+  notice: {
+    signedIn: true,
+    notice: notification({
+      id: "n-mention",
+      kind: "mention",
+      actors: [{ type: "agent", id: ADA_ID }],
+      source: { channelId: GENERAL_ID, messageId: "m-1" },
+      latest: { text: "The report is ready. Can you check the numbers before I share it with the team?" },
+      updatedAt: ago(1),
+    }),
+  },
+  "notice-question": {
+    signedIn: true,
+    locale: "pt-BR",
+    notice: notification({
+      id: QUESTION_ID,
+      kind: "agent_question",
+      waiting: true,
+      actors: [{ type: "agent", id: ADA_ID }],
+      source: { channelId: GENERAL_ID, messageId: "m-report", questionId: "q-report" },
+      latest: {
+        text: "Quando devo enviar o relatório?",
+        suggestions: ["Enviar agora", "Esperar a equipe conferir os números amanhã de manhã"],
+      },
+      updatedAt: ago(1),
+    }),
+  },
+  "day-greeting": dayGreetingWorld,
   calls: callsWorld,
   "agent-status": statusWorld,
+  grouped: { signedIn: true, state: groupedMessages },
   team: { signedIn: true, state: team, prepare: teamApi, made: firstFile },
   "package-review": { signedIn: true, ...packageStory(bundle) },
   "package-apps": { signedIn: true, ...packageStory(studioApps) },
@@ -1645,9 +1711,18 @@ export const WORLDS: Record<string, World> = {
   work: workWorld,
   member: { ...workWorld, state: member, prepare: memberApi, made: memberMade },
   worst: { ...workWorld, state: worst },
+  "worst-de": { ...workWorld, state: worst, locale: "de" },
   forms: { ...workWorld, forms: true },
   "signed-out-steps": { signedIn: false, forms: true },
   live: { signedIn: true, state: team, prepare: teamApi, made: liveMade },
+  "live-worst": { signedIn: true, state: (s) => longNames(team(s)), prepare: teamApi, made: liveMade },
+  "live-worst-de": {
+    signedIn: true,
+    state: (s) => longNames(team(s)),
+    prepare: teamApi,
+    made: liveMade,
+    locale: "de",
+  },
   /** The team's, its own computer being prepared: installing, about three minutes left. */
   preparing: {
     signedIn: true,
@@ -1729,6 +1804,8 @@ export const WORLDS: Record<string, World> = {
         days: [],
         agents: [],
         models: [],
+        // No account yet, so nothing to pick or list by account.
+        sources: [],
       });
       state.messages = [];
       state.approvals = [];
