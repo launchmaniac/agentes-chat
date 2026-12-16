@@ -1,20 +1,27 @@
 import { useAgents, useChannelCall, useInviteAgentToCall } from "@agenteschat/client";
 import { callIdentity, parseCallIdentity, voiceBackDate } from "@agenteschat/client/lib/call-card";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
+import { nearBottom } from "@agenteschat/client/lib/chat";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { dateFormat } from "@agenteschat/client/lib/format";
+import { taskClock } from "@agenteschat/client/lib/task-manager";
 import {
+  Button,
   Dialog,
   DialogBody,
   DialogSearchList,
+  Icon,
   CallControls as KitCallControls,
   Locked,
   MediaRowButton,
+  PixelSpinner,
+  ScrollArea,
+  useNow,
 } from "@agenteschat/ui";
 import { matchesWords } from "@agenteschat/ui/search";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -56,26 +63,115 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
   }, [members, call]);
 }
 
-/** The newest captions over the stage: who speaks, then what they say. */
+/**
+ * This device's connection to the call dropped: Reconnecting… with how long it has been, back by itself where the
+ * person left off; past the limit, Couldn't reconnect with Leave and Try again. `inline`: one line for the call's bar
+ * and the small window, whose own controls keep Leave.
+ */
+export function CallDrop({ inline = false }: { inline?: boolean }) {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const status = useCallState((s) => s.status);
+  const droppedAt = useCallState((s) => s.droppedAt);
+  const trying = status === "reconnecting";
+  const now = useNow(trying ? 1000 : false);
+  if (!calls || (!trying && status !== "lost")) return null;
+  // Read once by a screen reader: the clock ticking every second is for the eye.
+  const clock =
+    trying && droppedAt !== null ? (
+      <span className="call-clock" aria-hidden="true">
+        {taskClock(Math.max(0, now - droppedAt))}
+      </span>
+    ) : null;
+  const again = (
+    <Button size="sm" variant={inline ? "default" : "primary"} onClick={calls.reconnect}>
+      {t("call.problem.tryAgain")}
+    </Button>
+  );
+  if (inline) {
+    return (
+      <span className="call-drop-line" role={trying ? "status" : "alert"}>
+        <span className="call-clock">{trying ? t("call.drop.title") : t("call.drop.lost")}</span>
+        {clock}
+        {!trying && again}
+      </span>
+    );
+  }
+  return (
+    <div className="call-drop" role={trying ? "status" : "alert"}>
+      <p className="call-drop__words ac-iconline">
+        {trying ? (
+          <PixelSpinner size={16} />
+        ) : (
+          <span className="call-drop__mark">
+            <Icon name="alert" size={16} />
+          </span>
+        )}
+        <span>
+          <b>{trying ? t("call.drop.title") : t("call.drop.lost")}</b> {clock}{" "}
+          <span className="call-drop__why">{trying ? t("call.drop.body") : t("call.drop.lostBody")}</span>
+        </span>
+      </p>
+      {!trying && (
+        <div className="call-notice__acts">
+          <Button size="sm" onClick={() => calls.leave()}>
+            {t("call.leave")}
+          </Button>
+          {again}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The captions under the tiles: each line the speaker's face, name and words, the newest at the bottom. A long call's
+ * lines scroll in their box, which fades at a cut edge and follows the newest unless the person scrolled up to read.
+ */
 export function CallCaptions() {
   const { t } = useTranslation();
   const name = useCallName();
   const captions = useCallState((s) => s.captions);
   const on = useCallState((s) => s.captionsOn);
   const me = useOrg().me.user.id;
-  if (!on || captions.length === 0) return null;
+  const box = useRef<HTMLElement>(null);
+  const pinned = useRef(true);
+  const shown = on && captions.length > 0;
+  // A box that just appeared (captions turned back on) opens on the newest line, whatever was scrolled before.
+  useLayoutEffect(() => {
+    if (shown) pinned.current = true;
+  }, [shown]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new or growing line, and the box appearing
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [captions, shown]);
+  if (!shown) return null;
   return (
-    <section className="call-captions" aria-label={t("call.captions")} aria-live="polite">
+    <ScrollArea
+      as="section"
+      ref={box}
+      className="call-captions"
+      aria-label={t("call.captions")}
+      aria-live="polite"
+      onScroll={(e) => {
+        pinned.current = nearBottom(e.currentTarget);
+      }}
+    >
       {captions.map((c) => {
         const who = parseCallIdentity(c.speaker);
         if (!who) return null;
+        const whoName = name(who.kind, who.id);
         return (
-          <p key={c.id} className="call-captions__line" data-final={c.final || undefined}>
-            <b>{who.kind === "person" && who.id === me ? t("call.you") : name(who.kind, who.id)}</b> {c.text}
+          <p key={c.id} className="call-captions__line ac-iconline" data-final={c.final || undefined}>
+            <ActorAvatar actor={{ type: who.kind, id: who.id }} name={whoName} size="xs" />
+            <span className="call-captions__words">
+              <b>{who.kind === "person" && who.id === me ? t("call.you") : whoName}</b> {c.text}
+            </span>
           </p>
         );
       })}
-    </section>
+    </ScrollArea>
   );
 }
 
@@ -203,11 +299,12 @@ export function CallStage({ channelId }: { channelId: string }) {
   const count = members.length + joining.length;
   return (
     <section className="call-stage" aria-label={t("call.stage")} data-count={Math.min(count, 9)}>
-      {status !== "connected" && (
+      {status === "connecting" && (
         <p className="call-stage__status" role="status">
-          {status === "reconnecting" ? t("call.reconnecting") : t("call.connecting")}
+          {t("call.connecting")}
         </p>
       )}
+      <CallDrop />
       <div className="call-stage__tiles" data-call-tiles>
         {members.map((m) => (
           <CallTile key={m.identity} member={m} me={m.kind === "person" && m.id === me} voiceBackOn={back} />

@@ -5559,6 +5559,11 @@ export const en = {
     waiting: "Waiting for you",
     /** An agent idle a while (server `away`): never a person's "away", which reads as gone, nor asleep. */
     idle: "Idle",
+    /** Someone in a live call (ADR 0297): which one only when the reader may see it, never a DM's. */
+    inCall: "In a call",
+    inCallAt: "In a call in #{{channel}}",
+    /** In the members of the channel the call is in. */
+    inThisCall: "In the call",
     lower: {
       online: "online",
       away: "away",
@@ -6412,6 +6417,17 @@ export const en = {
     seeChange: "See the change",
     seeScreen: "See the screen",
     otherAnswer: "Another answer",
+    /** The request dock over the composer (`RequestDock`): what waits for the viewer, and its controls. */
+    dock: {
+      label_one: "A request waiting for you",
+      label_other: "{{count}} requests waiting for you",
+      count: "{{at}} of {{count}}",
+      previous: "Previous request",
+      next: "Next request",
+      fold: "Fold the request",
+      unfold: "Open the request",
+      below: "View",
+    },
     /** The activity bar above the composer while a request is out of view. */
     bar: {
       approval: "<b>{{name}}</b> is waiting for your approval",
@@ -6469,6 +6485,13 @@ export const en = {
     askPlainOther: "I need an OK to go on:",
     seeDetails: "See details",
     hideDetails: "Hide details",
+    /** The message the request's run answers, quoted in its details with who wrote it and when (ApprovalTriggerQuote). */
+    trigger: {
+      from: "In reply to {{name}}",
+      /** Its author has no name to show (an app, or someone no longer here). */
+      plain: "In reply to a message",
+      open: "Open in conversation",
+    },
     /** Over the command a request runs, in its details. */
     command: "Command",
     commandIn: "Command in {{language}}",
@@ -8205,10 +8228,53 @@ export const en = {
     archive: {
       action: "Archive {{name}}",
       button: "Archive",
-      help: "Leaves the agent list and the channels, and routines stop. Conversations, memory and history are kept.",
+      help: "Leaves the team. You choose who takes over its routines, tasks and channels. Conversations and memory are kept.",
       title: "Archive {{name}}?",
       text: "{{name}} leaves the agent list and the channels, and routines stop. Conversations, memory and history are kept.",
       done: "{{name}} was archived.",
+      /** The archive dialog (what depends on the agent): above the groups. */
+      intro: "{{name}} leaves the team. Choose what happens to what depends on it.",
+      /** The same dialog when nothing depends on the agent. */
+      alone: "{{name}} leaves the team. Nothing depends on it.",
+      /** Its last line: what archiving keeps. */
+      kept: "Kept: memory, conversations, apps, keys, its computer and sign-in. Unarchiving brings it all back.",
+      /** A group's choice: another agent takes its routines or tasks. */
+      handTo: "Hand to {{name}}",
+      /** The channels' choice: another agent leads them and answers without a mention. */
+      takesOver: "{{name}} takes over",
+      keepPaused: "Leave paused",
+      unassigned: "Leave unassigned",
+      nobody: "Nobody",
+      /** A group's select, for screen readers: `group` is its title. */
+      who: "Who takes over: {{group}}",
+      /** After the toast's "was archived": routines the chosen agent can't run. */
+      routinesKept_one: "1 routine stayed paused.",
+      routinesKept_other: "{{count}} routines stayed paused.",
+      groups: {
+        routines: "Routines",
+        widgets: "Dashboard widgets",
+        tasks: "Open tasks",
+        channels: "Channels",
+        approvals: "Waiting for approval",
+      },
+      /** `boards`: dashboard names, already joined. */
+      widgetsOn_one: "On the {{boards}} board",
+      widgetsOn_other: "On the {{boards}} boards",
+      widgetsAny: "On the workspace's dashboards",
+      /** `channels`, `leads`, `answers`: channel names with their #, already joined. */
+      channelsLeads: "Leads {{channels}}",
+      channelsAnswers: "Works in {{channels}}",
+      channelsBoth: "Leads {{leads}} and works in {{answers}}",
+      approvalsText: "Requests nobody has decided yet",
+      /** `accounts`: a Telegram bot or WhatsApp number, already joined. */
+      surfacesText_one: "{{accounts}} stops answering",
+      surfacesText_other: "{{accounts}} stop answering",
+      /** What happens to a group nobody chooses for, on its right. */
+      outcome: {
+        widgets: "Go with the routines",
+        approvals: "Get canceled",
+        surfaces: "Stays paused",
+      },
     },
     delete: {
       action: "Delete {{name}}",
@@ -9876,6 +9942,11 @@ export const en = {
     telegram_messages_read: {
       label: "Read messages",
       description: "List the bot's chats and read what people wrote to it or where it is.",
+    },
+    clarity_insights_read: {
+      label: "Read the dashboard",
+      description:
+        "Read the project's figures for the last 1 to 3 days, by browser, device, country, source, campaign or page. Clarity allows 10 reads a day per project.",
     },
     telegram_messages_write: {
       label: "Send messages",
@@ -12097,7 +12168,10 @@ export const en = {
     confirmed: "Event created and invitations sent.",
     proposalDismissed: "Proposal dismissed",
     proposalWaits: "{{name}} confirms this event.",
+    organizer: "Organized by {{name}}",
+    deleteAsk: "Delete this event?",
     rsvp: {
+      going: "Are you going?",
       accept: "Going",
       decline: "Not going",
       accepted: "going",
@@ -12151,7 +12225,13 @@ export const en = {
       endTime: "End",
       timeInvalid: "The end must be after the start.",
       repeat: "Repeats",
+      noRepeat: "Doesn't repeat",
+      customRepeat: "Custom recurrence",
+      applyRepeat: "Apply recurrence",
       participants: "Participants",
+      addGuest: "Add",
+      addLocation: "Add location or link",
+      addDescription: "Add description",
       participantsSearch: "Search people and agents",
       participantsEmpty: "Nobody by that name.",
       location: "Location or link",
@@ -15403,10 +15483,14 @@ export const en = {
     s3: "Your own storage",
     s3Text: "Cloudflare R2, Amazon S3, Backblaze B2 or another compatible with S3.",
     current: "In use",
+    /** The storage meter's two parts, in its legend: Drive's files and the workspace's Cloud computer. */
+    split: { files: "Files", computer: "Workspace computer" },
     /** The workspace's own Cloud computer's disk, under the files' storage: a bar by what takes it, with a legend. */
     computer: {
       title: "Workspace computer",
       used: "{{used}} of {{size}} in use",
+      /** Under a storage limit, where the storage meter above already counts the computer against it. */
+      inUse: "{{used}} in use",
       bar: "The workspace computer's disk",
       measuring: "Measuring what takes the space.",
       part: {
@@ -15422,7 +15506,7 @@ export const en = {
       /** The message an agent gets, already in its DM's composer, from the button under `full`. */
       ask: "Free up space on the workspace computer: clear caches and temporary files (package managers, browsers, build tools), node_modules folders and container images nobody uses, then tell me what else takes the most room.",
       /** Under `full` once the disk is almost out of room, on the Cloud: the disk another plan gives. {{gb}} is a number. */
-      bigger: "Another plan comes with a {{gb}} GB disk.",
+      bigger: "Another plan comes with {{gb}} GB of storage.",
     },
     usage: {
       files: "{{size}}\u00a0of\u00a0files",
@@ -16092,6 +16176,10 @@ export const en = {
       mixpanel: { "1": "Query events, reports and funnels" },
       amplitude: { "1": "See charts and dashboards", "2": "Create charts" },
       himetrica: { "1": "See visits, funnels and revenue", "2": "Create and edit funnels" },
+      clarity: {
+        "1": "See traffic and engagement for the last 3 days",
+        "2": "Spot rage clicks, dead clicks and errors",
+      },
       meta_ads: {
         "1": "See campaigns and results",
         "2": "Create and adjust campaigns",
@@ -16367,6 +16455,7 @@ export const en = {
       mixpanel: "Events, reports and funnels.",
       amplitude: "Charts, dashboards and experiments.",
       himetrica: "Visitors, funnels, revenue and search traffic.",
+      clarity: "A Clarity project's traffic, engagement and frustration signals for the last 3 days.",
       meta_ads: "Facebook and Instagram ad campaigns and results.",
       tiktok_ads: "TikTok ad campaigns, ad groups, ads and their results.",
       klaviyo: "Campaigns, flows, lists and profiles.",
@@ -17314,6 +17403,7 @@ export const en = {
       ignore_usage_limit: "Ignore the usage limit",
       send_feedback: "Send feedback",
       offer_feedback: "Offer to report a problem",
+      live_insights: "Read the Clarity dashboard",
       list_chats: "List chats",
       read_messages: "Read messages",
       get_chat: "See chat",
@@ -17743,6 +17833,11 @@ export const en = {
           "A workspace or repository access token with repository write and pull request write. With your own API token, type your Atlassian email, a colon and the token: you@company.com:TOKEN.",
         git: "The token the server takes as git's password. If it wants a username, type username:token.",
       },
+    },
+    clarity: {
+      token: "API token",
+      steps:
+        "In Clarity, open your project, then Settings › Data Export, and select Generate new API token. Copy the token and paste it here. Each token reads one project. Clarity allows 10 reads a day per project.",
     },
     telegram: {
       token: "Bot token",
@@ -18920,6 +19015,7 @@ export const en = {
       ownerBoth: "The owner is a person or a role, not both. Pick one.",
       /** `agent.owner_role_unknown`: the role picked as owner is gone. */
       ownerRoleUnknown: "That role no longer exists in this workspace. Pick another owner.",
+      archiveSuccessor: "Choose an agent of the team you can hand this to.",
     },
     account: {
       notRestorable: "This account can't be restored anymore.",
@@ -20902,6 +20998,23 @@ export const en = {
   settings: {
     notOpen: "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you.",
     nav: "Settings sections",
+    /** Settings › Appearance: the app's sounds on this device (ADR 0070), the phone's Você › Sons too. */
+    sounds: {
+      title: "Sounds",
+      style: "Style",
+      volume: "Volume",
+      volumeQuiet: "Quiet",
+      volumeNormal: "Normal",
+      volumeLoud: "Loud",
+      /** The kinds of sound a person turns on or off. */
+      group: {
+        messages: "Messages and alerts",
+        ringing: "Ringing",
+        calls: "Call start and end",
+        people: "Someone joins or leaves a call",
+        mic: "Mute and unmute",
+      },
+    },
     // In the desktop app: this computer's own settings, opened in the app (ADR 0265 §2).
     thisDevice: {
       title: "This {{device}}",
@@ -21067,6 +21180,9 @@ export const en = {
         textSizeHelp: "Of messages, in every conversation and on all your devices",
         fullMessages: "Show full messages",
         fullMessagesHelp: "Show long messages without “See more”, in every conversation and on all your devices",
+        dockRequests: "Requests above the message box",
+        dockRequestsHelp:
+          "Approvals and questions waiting for you stay above the message box, with a line in the conversation",
         /** On the phone, under the text size slider: the choice sizes the whole app, on top of the system's own setting. */
         textSizePhone: "Applies to the whole app, on top of your phone's text size",
         textXs: "Smaller",
@@ -24053,7 +24169,8 @@ export const en = {
     planMonth: "{{plan}}, monthly",
     planYear: "{{plan}}, yearly",
     people: "People",
-    files: "Files",
+    /** The plan's one storage number: Drive's files and the workspace computer together. */
+    storage: "Storage",
     usedOf: "{{used}} of {{limit}}",
     /** Under the people meter, when it counts against the plan's top rather than the seats paid for. */
     seatsPaid_one: "{{count}} paid seat",
@@ -25426,6 +25543,12 @@ export const en = {
     showApps: "Show all {{total}} apps",
     fewer: "Show fewer",
     unavailable: "Unavailable",
+    /** A plugin row its reader may not install (who manages the agent and the workspace's connectors does). */
+    pluginAsk: "An admin installs it",
+    /** A plugin the package asked for, on the card once the package is in: installs it on its agent. */
+    installPlugin: "Install",
+    /** Under the card's plugins: what installing one also does for its agent, which a package's agents start without. */
+    pluginsRunCode: "Installing a plugin turns on Run code for its agent.",
     title: "Agent package",
     install: "Install package",
     review: "Review contents",
@@ -25829,15 +25952,15 @@ export const en = {
     onYear: "You're on {{plan}}, yearly",
     /**
      * What the plan gives, from its limits: the people it has seats for (`{{people}}`, a number written as the
-     * language writes it; `count` picks the form) and its room for files (`{{files}}`: a size, "50 GB").
+     * language writes it; `count` picks the form) and its storage (`{{files}}`: a size, "200 GB").
      */
     room: {
-      both_one: "Room for {{people}} person and {{files}} of files.",
-      both_other: "Room for {{people}} people and {{files}} of files.",
-      people_one: "Room for {{people}} person, with no limit on files.",
-      people_other: "Room for {{people}} people, with no limit on files.",
-      files: "Room for {{files}} of files, with no limit on people.",
-      none: "No limit on people or files.",
+      both_one: "Room for {{people}} person and {{files}} of storage.",
+      both_other: "Room for {{people}} people and {{files}} of storage.",
+      people_one: "Room for {{people}} person, with no limit on storage.",
+      people_other: "Room for {{people}} people, with no limit on storage.",
+      files: "Room for {{files}} of storage, with no limit on people.",
+      none: "No limit on people or storage.",
     },
     /** The workspace's own computer as it is now. `startingTold`: to its owners, who are told when it is on. */
     computer: {
@@ -28037,6 +28160,8 @@ export const en = {
     invite: "Invite an agent",
     inviteNone: "Every agent you can call is already here.",
     inProgress: "Call in progress",
+    /** A voice channel's card with no call going on, above "Start a call". */
+    nobody: "No one is in the call",
     withName: "Call with {{name}}",
     people_one: "{{count}} in the call",
     people_other: "{{count}} in the call",
@@ -28044,6 +28169,13 @@ export const en = {
     stage: "The call",
     connecting: "Connecting",
     reconnecting: "Reconnecting",
+    /** This device's connection to the call dropped: it comes back by itself, then asks after 2 minutes. */
+    drop: {
+      title: "Reconnecting…",
+      body: "You'll rejoin where you left off.",
+      lost: "Couldn't reconnect",
+      lostBody: "The connection didn't come back in 2 minutes.",
+    },
     /** An agent's state on its tile. */
     chip: {
       thinking: "Thinking",
@@ -28059,8 +28191,9 @@ export const en = {
     ring: {
       title: "{{name}} is calling",
       place: "Voice call in {{place}}",
+      /** Under "{{name}} is calling", in a DM. */
+      dm: "Voice call",
       decline: "Decline",
-      reply: "Reply",
       answer: "Answer",
     },
     stillHere: {
@@ -28120,6 +28253,9 @@ export const en = {
     transcript: "Transcript",
     noTranscript: "This call has no transcript.",
     due: "Due {{date}}",
+    writing: "Writing the recap",
+    failed: "The recap couldn't be written",
+    readTranscript: "Read the transcript",
   },
 };
 

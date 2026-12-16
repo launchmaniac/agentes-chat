@@ -47,7 +47,7 @@ describe("a bar button's menu on Android is Material 3's, from the button itself
     expect(menu).toContain("selected={m.checked}");
     expect(menu).toContain("colors={{ containerColor: colors.chrome, selectedContainerColor: colors.tonal }}");
     expect(menu).toContain('{glyph("check", m.destructive ? colors.danger : colors.ink)}');
-    expect(menu).toContain("<DropdownMenuItem key={m.label} onClick={choose(j)}>");
+    expect(menu).toContain("<DropdownMenuItem key={m.label} enabled={!m.disabled} onClick={choose(j)}>");
     expect(menu).toContain("(m.destructive ? colors.danger : colors.muted)");
     // A pick closes the menu, then does its thing.
     expect(menu).toMatch(/const choose = \(j: number\) => \(\) => \{\s*setOpen\(false\);\s*onPick\(j\);/);
@@ -233,19 +233,15 @@ describe("the conversation's and a computer's title on Android is Material 3's a
     expect(title).not.toContain("haptics.light");
   });
 
-  test("a group's face keeps its \"+N\" and empty tiles on the bar: a tonal step off the bars' tone", () => {
-    // Those tiles take the sunken tone, the bars' own in light, so they vanished on the opaque bar: a group's pill
-    // hands its face the tonal step there (iOS keeps the sunken tone on its glass).
+  test("a group's empty tile stands off the bar and the count has its own opaque ground over the faces", () => {
     const pills = src("features/chat/screen/pills.tsx");
     const channel = body(pills, "export const ChannelPill = memo(", "\n});\n");
-    expect(channel).toContain('const tile = Platform.OS === "android" ? c.tonal : undefined;');
-    expect(channel).toContain("<GroupFace agentIds={group.agentIds} count={group.count} size={32} tile={tile} />");
-    expect(channel).toContain("[c.muted, group, tile, locked],");
+    expect(channel).toContain("<GroupFace agentIds={group.agentIds} count={group.count} size={32} />");
     const face = src("features/shared/GroupFace.tsx");
-    // Wherever it stands on Android (the bar, a sheet, a list), the tiles take the tonal step; iOS keeps the sunken tone.
-    expect(face).toContain('const fill = tile ?? (Platform.OS === "android" ? c.tonal : c.sunken);');
-    expect(face.match(/backgroundColor: fill/g)).toHaveLength(2);
-    expect(face).not.toContain("backgroundColor: c.sunken");
+    expect(face).toContain('backgroundColor: Platform.OS === "android" ? c.tonal : c.sunken');
+    const badge = body(face, "{badge ? (", "</Text>");
+    expect(badge).toContain("backgroundColor: c.bg");
+    expect(badge).toContain("StyleSheet.absoluteFill, { backgroundColor: c.tonal");
   });
 });
 

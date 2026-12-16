@@ -10,7 +10,15 @@ import {
   type VideoThumbnail,
   VideoView,
 } from "expo-video";
-import { type MutableRefObject, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MutableRefObject,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   AccessibilityInfo,
@@ -28,7 +36,7 @@ import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
 import { CHROME_MAX_SCALE, Glass, Icon, PressScale, TOUCH } from "@/ui";
 import { useMessageCardCorners } from "../chat/look";
 import { playableNow, type TileLink } from "../lightbox/link";
-import { lightboxKey, openMedia } from "../lightbox/open";
+import { lightboxKey, openMedia, useMediaFrom } from "../lightbox/open";
 import { useLightboxTile } from "../lightbox/store";
 import { BUBBLE_RADIUS } from "../shared/bubble-part";
 import { useColors } from "../shared/hooks";
@@ -37,6 +45,7 @@ import { type FileRef, stillAt, videoClock, videoHeight } from "./logic";
 import { ControlsFade, VideoBar } from "./VideoBar";
 import {
   BAR_REST_MS,
+  canSeek,
   controlsRest,
   ENDED_REST_MS,
   firstPhase,
@@ -300,6 +309,7 @@ export function VideoPlayer({
   onFailed,
 }: VideoPlayerProps) {
   const { t } = useTranslation();
+  const mediaFrom = useMediaFrom();
   const h = height ?? videoHeight(width);
   const c = useColors();
   // In a message, the corners every card there has, as the picture's beside it (its loading frame had them).
@@ -377,7 +387,7 @@ export function VideoPlayer({
     if (!opens) return;
     handing.current = live ? (moments.get(stillKey) ?? null) : null;
     setLive(false);
-    openMedia(opens.file, opens.siblings);
+    openMedia(opens.file, opens.siblings, mediaFrom);
   };
   // The tile the lightbox opens from (`Lightbox`): its cover grows out of it, the player plays from its link and goes
   // on from its moment, and the viewer's moment comes back to it.
@@ -601,8 +611,8 @@ function LiveVideo({
   // Playing once (its sound running): the cover goes a moment later at the latest.
   const [played, setPlayed] = useState(false);
   const [holding, setHolding] = useState(false);
-  // Out of sight until a tap asks for them: a video starts with the picture alone.
-  const [ownShown, setOwnShown] = useState(false);
+  // Show the controls on entry. Only a playing video can put them to rest automatically.
+  const [ownShown, setOwnShown] = useState(true);
   const showing = shown ?? ownShown;
   const showingNow = useRef(showing);
   showingNow.current = showing;
@@ -636,10 +646,17 @@ function LiveVideo({
   const track = (seconds: number, glide: boolean) => {
     const s = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
     at.current = s;
+    // Hand off the latest moment even with no controls in sight. Leave the UI thread and clock subscribers idle.
+    if (!showingNow.current) return;
     clock.set(s);
     const to = fractionOf(s, length.current);
     progress.value = glide ? withTiming(to, GLIDE) : to;
   };
+  useLayoutEffect(() => {
+    if (!showing) return;
+    clock.set(at.current);
+    progress.value = fractionOf(at.current, length.current);
+  }, [showing, clock, progress]);
   const tell = (now: VideoPhase) =>
     momentTo.current?.({ time: resumeAt(at.current, length.current, now === "ended"), playing: now === "playing" });
 
@@ -662,7 +679,7 @@ function LiveVideo({
   }, [player, onPlayer]);
 
   useEventListener(player, "sourceLoad", ({ duration: d }) => {
-    length.current = Number.isFinite(d) && d > 0 ? d : 0;
+    length.current = canSeek(d) ? d : 0;
     setDuration(length.current);
     loaded.current = true;
     const to = pending.current;
@@ -713,12 +730,10 @@ function LiveVideo({
     if (status === "error") onFailed();
   });
   // It starts once the listeners above are on: a play from the player's setup reported before they were, and the
-  // video played while its phase stayed new (its controls never resting, a tap never pausing it). Starting on its own,
-  // the picture shows alone (the viewer's bars too); a tap brings the controls.
+  // video played while its phase stayed new and the controls never rested.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the player it made
   useEffect(() => {
     if (!first.play) return;
-    if (!reader) setShowing(false);
     try {
       player.play();
     } catch {
@@ -736,10 +751,11 @@ function LiveVideo({
     const timer = setTimeout(() => setShowing(false), BAR_REST_MS);
     return () => clearTimeout(timer);
   }, [rests, showing, setShowing, touches, restTick]);
-  // Read aloud, they stay wherever they are. Otherwise only a tap brings them (paused or ended, they stay once there).
+  // An interruption or the end may arrive with the bars hidden. Show how to resume or replay, then let a tap
+  // clear the picture again. Screen readers keep the controls throughout.
   useEffect(() => {
-    if (reader) setShowing(true);
-  }, [reader, setShowing]);
+    if (reader || phase === "paused" || phase === "ended") setShowing(true);
+  }, [phase, reader, setShowing]);
   // Gone (another page, the viewer closing), the viewer's bars come back, and its pages move again.
   useEffect(
     () => () => {
@@ -817,8 +833,9 @@ function LiveVideo({
     if (!now) wake();
   };
   const onPicture = () => {
-    const what = videoTap(phaseNow.current, showingNow.current);
+    const what = videoTap(variant, phaseNow.current, showingNow.current, reader);
     if (what === "show") wake();
+    else if (what === "hide") setShowing(false);
     else if (what === "pause") pause();
     else if (what === "replay") replay();
     else play();
