@@ -3819,7 +3819,8 @@ async function executeRunInner(
     if (t.stuck?.endAt === undefined) delete t.stuck;
     if (!run.background && !t.steeredBy) {
       const authority = await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> });
-      if (authority.kind === "unattended") {
+      // Their DM copy of a held answer (`answerOnly`) is theirs to act in too once they write into it.
+      if (authority.kind === "unattended" || (authority.kind === "person" && authority.answerOnly)) {
         t.steeredBy = person.userId;
         if (!person.typed) t.steeredRelayed = true;
       }
@@ -6641,6 +6642,17 @@ async function executeRunInner(
               };
               later(() => addRunStep(db, run, "error", step));
             },
+            // Its CLI refused a call before it ran or reached the bridge: on the trail, or the run's records say nothing.
+            onRefused: ({ by, tool, label, why }) => {
+              const step = {
+                reason: "brain_refused",
+                code: by,
+                tool,
+                ...(label ? { label } : {}),
+                ...(why ? { why } : {}),
+              };
+              later(() => addRunStep(db, run, "error", step));
+            },
             onFile: (path) => {
               const machineId = turnPlan.session?.machineId;
               if (!machineId || !deps.shareFile || run.background) return;
@@ -8413,6 +8425,8 @@ async function thinkOnce(
     onSessionFresh?(): void;
     /** The computer stopped the brain's CLI for its silence (`stalled`): resumed there, or the turn ends. */
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
+    /** Its CLI refused a call of its own before it ran (`refused`). */
+    onRefused?(refused: Extract<BrainEvent, { type: "refused" }>): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
     /** Every event as it comes, before it is read (`turnRecorder`). */
@@ -8466,6 +8480,7 @@ async function thinkOnce(
     else if (event.type === "tool_progress") hooks.onProgress?.(event);
     else if (event.type === "note") hooks.onNote?.(event.text);
     else if (event.type === "stalled") hooks.onStalled?.(event);
+    else if (event.type === "refused") hooks.onRefused?.(event);
     else if (event.type === "tool_call") {
       // Executed elsewhere (a computer brain through the runner bridge, which recorded its steps): shown only.
       if (event.executed) {
