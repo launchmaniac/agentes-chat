@@ -1,6 +1,6 @@
 import { isMediaKind, type Message, useAiStatus, useApi, useCodeSession } from "@agenteschat/client";
 import { dockRequestsOf } from "@agenteschat/client/lib/chat-look";
-import { questionWorkTitle, workIsOver } from "@agenteschat/client/lib/long-work";
+import { questionWorkTitle, workIsOver, worksBelow } from "@agenteschat/client/lib/long-work";
 import { pinsIn } from "@agenteschat/client/lib/pins";
 import { CodeConversation } from "@agenteschat/client/lib/work-context";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -30,7 +30,7 @@ import { holdOpenConversation } from "@/lib/push";
 import { hydrateSavedChat } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
-import { useToast } from "@/ui";
+import { EmptyState, useToast } from "@/ui";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
 import { ChatEdgeScope, EdgeBlur } from "@/ui/EdgeBlur";
 import { usePane } from "@/ui/pane";
@@ -264,6 +264,7 @@ function Chat({
     pinsData,
     planHeld,
     quiet,
+    readable,
     rhythm,
     rightHand,
     rightHandId,
@@ -713,7 +714,8 @@ function Chat({
     },
     [listRef, listEnd],
   );
-  const showList = !loading && !(rows.length === 0 && runs.length === 0);
+  // Out of the channel, what was read of it before stays kept here and is no longer shown.
+  const showList = readable && !loading && !(rows.length === 0 && runs.length === 0);
   // The list is mounted and has rows: what places it and listens to it starts with it (`listUp`).
   const listShows = showList && listUp;
   // A cached page already has real rows to place. During the native push keep their edge mounted
@@ -747,11 +749,18 @@ function Chat({
     () => [{ paddingTop: rhythm.turn, marginBottom: -(LIST_END_AIR + DOCK_TOP) }, lineRest],
     [rhythm.turn, lineRest],
   );
+  // Long work whose card what came after pushed up (ADR 0121): the last line speaks for it, its "Ver" going there.
+  const works = useMemo(
+    () => worksBelow(t, shownMessages, threadId, runs, (id) => live.working[id]),
+    [t, shownMessages, threadId, runs, live.working],
+  );
   const workLine = useMemo<WorkLine | null>(
     () =>
       member && showList
         ? {
             runs,
+            works,
+            onSeeWork: jumpToMessage,
             consults: lineBase,
             consultData,
             onSeeConsult: seeConsult,
@@ -762,7 +771,20 @@ function Chat({
             style: lineDocked,
           }
         : null,
-    [member, showList, runs, lineBase, consultData, seeConsult, openBrowserLine, lineStop, listReturns, lineDocked],
+    [
+      member,
+      showList,
+      runs,
+      works,
+      jumpToMessage,
+      lineBase,
+      consultData,
+      seeConsult,
+      openBrowserLine,
+      lineStop,
+      listReturns,
+      lineDocked,
+    ],
   );
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
@@ -806,7 +828,7 @@ function Chat({
   // The list draws this under its floating day. A thread keeps the page or wallpaper solid behind both
   // lines of its title, including when Reduce Transparency disables the native blur.
   const skeleton = loading || (showList && !placed && !cachedSlide);
-  const edgeInList = !loading && listUp && !skeleton;
+  const edgeInList = readable && !loading && listUp && !skeleton;
   // A typing update leaves the native blur and wallpaper alone.
   const topEdge = useMemo(
     () =>
@@ -937,7 +959,7 @@ function Chat({
                 <>
                   {/* Mounted before the first message too: a list that appears while the keyboard is already up never
                   hears it open, and its first message landed under it. */}
-                  {listUp ? (
+                  {listUp && readable ? (
                     <ChatList
                       openingLine={openingLine}
                       openingSize={hasPin || peeking || pane !== null ? null : openingSize}
@@ -1040,7 +1062,17 @@ function Chat({
                         };
                         return (
                           <View style={StyleSheet.absoluteFill}>
-                            {dmAgent && rightHand ? (
+                            {!readable ? (
+                              // There may be messages: what I'm not in isn't read. The dock holds the way in.
+                              <View style={[styles.center, { paddingBottom: dockHeight }]}>
+                                <EmptyState
+                                  size="panel"
+                                  icon="hash"
+                                  title={t("channel.notMemberTitle")}
+                                  subtitle={t("channel.notMemberText")}
+                                />
+                              </View>
+                            ) : dmAgent && rightHand ? (
                               <ScrollView {...introScroll}>
                                 <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
                               </ScrollView>
