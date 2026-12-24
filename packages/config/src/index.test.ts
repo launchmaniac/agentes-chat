@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import {
+  agentMailOf,
   ConfigError,
   envVars,
   loadConfig,
@@ -214,6 +215,44 @@ describe("loadConfig", () => {
     );
   });
 
+  test("agents' email: its four settings go together, and it may start with some workspaces", () => {
+    const mail = {
+      AGENT_MAIL_API_KEY: "test-key-not-real",
+      AGENT_MAIL_API_URL: "https://mail.example.com",
+      AGENT_MAIL_WEBHOOK_SECRET: "test-secret-not-real",
+      AGENT_MAIL_DOMAIN: "agents.example.com",
+    };
+    const on = loadConfig({ ...valid, ...mail });
+    expect(agentMailOf(on)).toEqual({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://mail.example.com",
+      webhookSecret: "test-secret-not-real",
+      domain: "agents.example.com",
+      onlyOrgs: null,
+      ownDomainOrgs: [],
+    });
+    expect(redactConfig(on).AGENT_MAIL_API_KEY).toBe("********");
+    expect(redactConfig(on).AGENT_MAIL_WEBHOOK_SECRET).toBe("********");
+    expect(agentMailOf(loadConfig(valid))).toBeNull();
+    for (const name of Object.keys(mail)) {
+      expect(() => loadConfig({ ...valid, ...mail, [name]: undefined })).toThrow(new RegExp(`set ${name} too`));
+    }
+    for (const domain of ["Agents.example.com", "ada@agents.example.com", "https://agents.example.com"]) {
+      expect(() => loadConfig({ ...valid, ...mail, AGENT_MAIL_DOMAIN: domain })).toThrow(/AGENT_MAIL_DOMAIN/);
+    }
+
+    const [one, two] = ["0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "7eeb9517-aed7-40d7-ad65-500be42ed147"];
+    const some = loadConfig({ ...valid, ...mail, AGENT_MAIL_ONLY_ORGS: ` ${one.toUpperCase()}, ${two} ` });
+    expect(agentMailOf(some)?.onlyOrgs).toEqual([one, two]);
+    expect(() => loadConfig({ ...valid, ...mail, AGENT_MAIL_ONLY_ORGS: "acme" })).toThrow(/AGENT_MAIL_ONLY_ORGS/);
+    const own = (list: string) => loadConfig({ ...valid, ...mail, AGENT_MAIL_OWN_DOMAIN_ORGS: list });
+    expect(agentMailOf(own(` ${one.toUpperCase()}, ${two} `))?.ownDomainOrgs).toEqual([one, two]);
+    expect(agentMailOf(own("*"))?.ownDomainOrgs).toBeNull();
+    expect(() => own("acme")).toThrow(/AGENT_MAIL_OWN_DOMAIN_ORGS/);
+    // Alone it turns nothing on, and it is no half of a set.
+    expect(agentMailOf(loadConfig({ ...valid, AGENT_MAIL_ONLY_ORGS: one }))).toBeNull();
+  });
+
   test("calls: the voice service's address and both tokens go together, and the bridge token is its own", () => {
     const voice = {
       VOICE_SERVICE_URL: "http://voice.example.com:7890",
@@ -250,6 +289,24 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...valid, ...reply, VOICE_REPLY_STYLE: "anthropic" }).VOICE_REPLY_STYLE).toBe("anthropic");
     expect(() => loadConfig({ ...valid, ...reply, VOICE_REPLY_STYLE: "other" })).toThrow();
     expect(() => loadConfig({ ...valid, VOICE_REPLY_STYLE: "anthropic" })).toThrow(/VOICE_REPLY_STYLE needs/);
+  });
+
+  test("the talker model: its id and prices together, on the reply model's endpoint", () => {
+    const reply = {
+      VOICE_REPLY_URL: "https://api.example.com",
+      VOICE_REPLY_API_KEY: "test-key-not-real",
+      VOICE_REPLY_MODEL: "small-model",
+      VOICE_REPLY_PRICES: "0.1,0.4",
+    };
+    const talk = { VOICE_TALK_MODEL: "strong-model", VOICE_TALK_PRICES: "2, 8, 0.2, 2.5" };
+    const on = loadConfig({ ...valid, ...reply, ...talk });
+    expect(on.VOICE_TALK_MODEL).toBe("strong-model");
+    expect(on.VOICE_TALK_PRICES).toEqual({ input: 2, output: 8, cacheRead: 0.2, cacheWrite: 2.5 });
+    expect(loadConfig({ ...valid, ...reply }).VOICE_TALK_MODEL).toBeUndefined();
+    expect(() => loadConfig({ ...valid, ...talk })).toThrow(/VOICE_TALK_MODEL needs/);
+    for (const key of Object.keys(talk))
+      expect(() => loadConfig({ ...valid, ...reply, ...talk, [key]: undefined })).toThrow(/go together/);
+    expect(() => loadConfig({ ...valid, ...reply, ...talk, VOICE_TALK_PRICES: "1" })).toThrow(/two prices/);
   });
 
   test("the calendar people invite the assistant on: its address and key go together, with a voice service", () => {

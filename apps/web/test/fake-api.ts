@@ -159,6 +159,7 @@ import type {
 import { outlookSource } from "@agenteschat/client/lib/usage-overview";
 import { driveFolder, isSecretFile } from "@agenteschat/ui/names";
 import { createFakeAccess } from "./fakes/access";
+import { createFakeAgentEmail, type FakeAgentEmail } from "./fakes/agent-email";
 import { createFakeApps, type FakeApps } from "./fakes/apps";
 import { createMockArtifacts } from "./fakes/artifacts";
 import { createFakeBrowser, type FakeBrowser } from "./fakes/browser";
@@ -179,6 +180,7 @@ import { createFakeSandbox } from "./fakes/sandbox";
 import { createFakeSkills } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
+import { withParts } from "./fakes/usage-parts";
 import { createFakeWiki } from "./fakes/wiki";
 
 export const NOW = new Date("2026-10-14T13:44:00.000Z");
@@ -331,7 +333,7 @@ export function fakeUsageOverview(money: boolean, period: UsageOverview["period"
       cacheWrite: Math.round((opus + sonnet) * 0.05),
     },
     responses: 40 * days.length,
-    before: null,
+    before: Math.round((opus + sonnet) * 0.86),
     ...(money ? { usd: 77, billedUsd: 1 } : {}),
     models: [
       {
@@ -532,6 +534,18 @@ export function narrowView(view: UsageOverview, key: string): UsageOverview {
   const scale = (n: number) => Math.round(n * share);
   const priced = (usd: number | null | undefined) =>
     usd === undefined ? {} : { usd: usd === null ? null : usd * share };
+  const kinds = (k: UsageOverview["kinds"]) => ({
+    input: scale(k.input),
+    output: scale(k.output),
+    cacheRead: scale(k.cacheRead),
+    cacheWrite: scale(k.cacheWrite),
+  });
+  const parts = (p: Pick<UsageOverview["agents"][number], "tokens" | "responses" | "hours" | "kinds">) => ({
+    tokens: scale(p.tokens),
+    ...(p.responses === undefined ? {} : { responses: scale(p.responses) }),
+    ...(p.hours ? { hours: p.hours.map(scale) } : {}),
+    ...(p.kinds ? { kinds: kinds(p.kinds) } : {}),
+  });
   return {
     ...view,
     account: key,
@@ -543,20 +557,18 @@ export function narrowView(view: UsageOverview, key: string): UsageOverview {
         date: d.date,
         tokens: Object.fromEntries(Object.entries(d.tokens).map(([model, n]) => [model, n * part])),
         sources: mine > 0 ? { [key]: mine } : {},
+        agents: Object.fromEntries(Object.entries(d.agents ?? {}).map(([id, n]) => [id, n * part])),
       };
     }),
     tokens: source?.tokens ?? 0,
-    kinds: {
-      input: scale(view.kinds.input),
-      output: scale(view.kinds.output),
-      cacheRead: scale(view.kinds.cacheRead),
-      cacheWrite: scale(view.kinds.cacheWrite),
-    },
+    kinds: kinds(view.kinds),
     responses: source?.responses ?? 0,
     before: view.before === null ? null : scale(view.before) || null,
     ...(view.money ? { usd: source?.usd ?? null, billedUsd: key === "api" ? (source?.usd ?? 0) : 0 } : {}),
-    models: view.models.map((m) => ({ ...m, tokens: scale(m.tokens), ...priced(m.usd) })).filter((m) => m.tokens > 0),
-    agents: view.agents.map((a) => ({ ...a, tokens: scale(a.tokens), ...priced(a.usd) })).filter((a) => a.tokens > 0),
+    hours: view.hours?.map(scale),
+    ...(view.savedUsd ? { savedUsd: view.savedUsd * share } : {}),
+    models: view.models.map((m) => ({ ...m, ...parts(m), ...priced(m.usd) })).filter((m) => m.tokens > 0),
+    agents: view.agents.map((a) => ({ ...a, ...parts(a), ...priced(a.usd) })).filter((a) => a.tokens > 0),
     outlook: !source ? null : outlookSource(view) === key ? view.outlook : fakeOutlook(source),
     accounts: [],
     api: null,
@@ -832,6 +844,8 @@ export interface FakeState {
   closeThreadByItself?: (orgId: string, threadId: string) => Promise<void>;
   /** Set by `createFakeApi`: the Drive an import copies the agents' files into (the artifacts fake). */
   drive?: ApiClient["artifacts"];
+  /** Set by `createFakeApi`: the agents' own email (off until a test turns it on, `fakeAgentEmailOf`). */
+  agentEmail?: FakeAgentEmail;
   /** Make `chat.post` fail (optimistic send tests): `true` is the server refusing it, or this error. */
   failPosts?: boolean | ApiError;
   /** `chat.post` waits for this (to see the pending state). */
@@ -1927,9 +1941,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   };
   // A person who picked Portuguese, as the screens' tests read it (`useServerLocale` keeps the app in it), and who said
   // their own area already (the onboarding asks it once per account): a test of that screen sets `workArea: null`.
-  const meNow = () =>
-    state.me &&
-    withPermissions({ ...state.me, user: { locale: "pt-BR", localeAuto: false, workArea: "dev", ...state.me.user } });
+  const meNow = () => {
+    if (!state.me) return state.me;
+    const mail = state.agentEmail?.org;
+    return withPermissions({
+      ...state.me,
+      ...(mail ? { organizations: state.me.organizations.map((o) => ({ ...o, agentMail: { ...mail } })) } : {}),
+      user: { locale: "pt-BR", localeAuto: false, workArea: "dev", ...state.me.user },
+    });
+  };
   /** What finishing a workspace's onboarding answers, as the server does: where it opens, and `/me` now. */
   const opened = () => ({
     rightHandId: state.agents.find((a) => a.builtin === "right_hand")?.id ?? null,
@@ -1990,6 +2010,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     const canEdit = a.canEdit ?? (a.ownerUserId === me || canManage || named);
     const canManageRoutines = a.canManageRoutines ?? (canEdit || (holds("manage_routines") && reach));
     return { canManage, canEdit, canManageRoutines };
+  };
+  const agentEmail = createFakeAgentEmail(log, () => state.agents.map((a) => ({ ...a, ...rightsOf(a) })));
+  state.agentEmail = agentEmail;
+  /** Its address, to whoever sees it listed; absent while agents have no email. */
+  const emailLine = (a: Agent) => {
+    const s = agentEmail.settings.get(a.id);
+    return s?.address && listsToMe(a) ? { email: { address: s.address, state: s.state } } : {};
   };
   /** The agent with what I may do with it and its "Who can edit", as the server sends it (`toAgent`). */
   const withRights = (a: Agent, seesDetails: boolean) => ({
@@ -3200,7 +3227,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       usageOverview: async (_orgId, period = "month", account = null) => {
         const money = seesCost();
         if (account && state.usageOverviewOf) return state.usageOverviewOf(money, period, account);
-        const view = (state.usageOverview ?? fakeUsageOverview)(money, period);
+        const view = withParts((state.usageOverview ?? fakeUsageOverview)(money, period));
         return account ? narrowView(view, account) : view;
       },
       planUsage: async () =>
@@ -3317,6 +3344,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return structuredClone(state.agentGroups);
       },
     },
+    agentEmail: agentEmail.client,
+    emailDomain: agentEmail.domain.client,
     agents: {
       performance: async () => ({
         week: {
@@ -3451,6 +3480,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             ...withRights(a, seesDetails),
             seesDetails,
             listed: listsToMe(a),
+            ...emailLine(a),
           };
         }),
       create: async (orgId, input) => {
@@ -3477,8 +3507,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           setup: { role: input.setup?.role ?? null, done: ["who", "how"] },
         };
         state.agents.push(agent);
+        agentEmail.add(agent, input.email);
         if (input.proposal) Object.assign(proposalCard(input.proposal).card, { state: "created", agentId: agent.id });
-        return agent;
+        return { ...agent, ...emailLine(agent) };
       },
       proposal: async (_orgId, messageId) => proposalView(messageId),
       // The right hand's team card (ADR 0137 §10): the card in its message changes as the server's does.
@@ -5250,6 +5281,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("reads.markAllThreadsRead", orgId);
         const n = state.unreadThreads ?? 0;
         state.unreadThreads = 0;
+        state.unreadTasks = [];
         return n;
       },
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
@@ -5615,6 +5647,9 @@ export const fakeDevicesOf = new WeakMap<ApiClient, FakeDevices>();
 
 /** The mailboxes fake behind each `createFakeApi` client (tests add mailboxes and failures with it). */
 export const fakeMailOf = new WeakMap<ApiClient, FakeMail>();
+
+/** The agents' own email behind each `createFakeApi` client: off until a test calls its `on()`. */
+export const fakeAgentEmailOf = new WeakMap<ApiClient, FakeAgentEmail>();
 
 /** The databases fake behind each `createFakeApi` client (tests add failures and tables with it). */
 export const fakeDatabasesOf = new WeakMap<ApiClient, FakeDatabases>();
@@ -6319,6 +6354,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   fakeMachinesOf.set(client, machines);
   fakeDevicesOf.set(client, devices);
   fakeMailOf.set(client, mail);
+  if (state.agentEmail) fakeAgentEmailOf.set(client, state.agentEmail);
   fakeDatabasesOf.set(client, databases);
   fakeDashboardsOf.set(client, dashboards);
   fakeLiveOf.set(client, live);

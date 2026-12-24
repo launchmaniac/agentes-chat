@@ -1,5 +1,6 @@
 import {
   type AgentProposalCard,
+  type Approval,
   type BrowserHandoff,
   browserHandoffOf,
   handoffIsMine,
@@ -8,9 +9,10 @@ import {
   type LiveRun,
   type Message,
   type SecretRequest,
+  useApprovals,
   useBrowserHandoff,
   useCardProposals,
-  useChatApproval,
+  useChatApprovalCard,
 } from "@agenteschat/client";
 import { agentProposalOf, proposalStatus } from "@agenteschat/client/lib/action-cards";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
@@ -85,6 +87,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
+import { showActionSheet } from "../shared/PickerSheet";
 import { tapHaptic } from "../shared/parts";
 import { AskDockControls, AskStub, useDockedHere, useDockState, useInDock } from "./ask-dock-parts";
 import {
@@ -238,10 +241,7 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
       : null;
   return (
     <>
-      {/* An approval expires in a day: an older message's can't wait any more, so it isn't asked for. */}
-      {approvalId && approvalMayWait(m.createdAt, Date.now()) ? (
-        <ApprovalProbe id={approvalId} messageId={m.id} order={order} />
-      ) : null}
+      {approvalId ? <ApprovalProbe id={approvalId} messageId={m.id} askedAt={m.createdAt} order={order} /> : null}
       {question ? <Report id={question.id} ask={asked} /> : null}
       {secret ? <SecretProbe request={secret} messageId={m.id} order={order} /> : null}
       {/* The card's own copy says when a request ended (the server keeps it, and live events patch it): only an
@@ -273,16 +273,38 @@ function Report({ id, ask }: { id: string; ask: PendingAsk | null }) {
   return null;
 }
 
-function ApprovalProbe({ id, messageId, order }: { id: string; messageId: string; order: number }) {
+/**
+ * An approval expires in a day, so an older message's own can't wait any more and isn't read, unless the list holds a
+ * request that joined its card later and still waits.
+ */
+function ApprovalProbe({ askedAt, ...card }: { id: string; messageId: string; askedAt: string; order: number }) {
+  const known = useApprovals(useOrgId()).data;
+  const joined = known?.some((a) => a.messageId === card.messageId && a.status === "pending");
+  return joined || approvalMayWait(askedAt, Date.now()) ? <ApprovalCardProbe {...card} /> : null;
+}
+
+/** Every request on the card: one decided leaves the others waiting. */
+function ApprovalCardProbe({ id, messageId, order }: { id: string; messageId: string; order: number }) {
+  const { items } = useChatApprovalCard(useOrgId(), id, messageId);
+  return items.map((a) => <ApprovalItemProbe key={a.id} approval={a} messageId={messageId} order={order} />);
+}
+
+function ApprovalItemProbe({
+  approval: a,
+  messageId,
+  order,
+}: {
+  approval: Approval;
+  messageId: string;
+  order: number;
+}) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
-  const { approval: a } = useChatApproval(orgId, id);
-  const expired = useExpired(a?.expiresAt);
+  const expired = useExpired(a.expiresAt);
   const ask =
-    a && a.status === "pending" && a.canDecide && !expired
-      ? { id, kind: "approval" as const, agentId: a.agentId, what: approvalTitleText(t, a), messageId, order }
+    a.status === "pending" && a.canDecide && !expired
+      ? { id: a.id, kind: "approval" as const, agentId: a.agentId, what: approvalTitleText(t, a), messageId, order }
       : null;
-  return <Report id={id} ask={ask} />;
+  return <Report id={a.id} ask={ask} />;
 }
 
 function SecretProbe({ request: s, messageId, order }: { request: SecretRequest; messageId: string; order: number }) {
@@ -690,12 +712,16 @@ export function AskCard({
   // Alone in the dock, its fold ends the card's first line; stacked, the steps and the fold have the dock's bar.
   const headControls = inDock && store !== null && dock.entries.length <= 1;
   const agentName = useRowDirectory().agentById.get(agentId)?.name;
+  const cardIds = (dockIds ?? [id]).join(",");
   // Only a request still waiting tells the conversation where it is.
   useLayoutEffect(() => {
     const card = slot.current;
     if (!store || !card || ended) return;
-    return store.register(id, card);
-  }, [store, id, ended]);
+    const gone = cardIds.split(",").map((one) => store.register(one, card));
+    return () => {
+      for (const go of gone) go();
+    };
+  }, [store, cardIds, ended]);
   // What its other buttons stand on, and its room: a bubble's or a white card's in a conversation (`CHAT_CARD_EDGES`).
   const keys = useMemo(() => askKey(place, c, scheme, os), [place, c, scheme]);
   // In the dock, on the tray's gray, the other choices are white keys with an outline, so they read beside the ink one.
@@ -1335,15 +1361,19 @@ export function AskWaiting({
   mark,
   words,
   actions,
+  more,
   below,
 }: {
   forMe: boolean;
-  /** The quiet icon while it waits for someone else ("pause", "shield"). */
-  mark: IconName;
+  /** The quiet icon while it waits for someone else ("pause", "shield"); `"square"`: the waiting square, still. */
+  mark: IconName | "square";
   words: string;
   actions?: ReactNode;
+  /** What can be done that isn't a decision the viewer must make: behind a ⋯ at the line's end, in the app's sheet. */
+  more?: Parameters<typeof showActionSheet>[1];
   below?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const ownTop = useOwnTop(8);
   const c = useColors();
   const entering = useEntrance(PILL_IN);
@@ -1352,15 +1382,35 @@ export function AskWaiting({
       <EventPill
         waiting
         mark={
-          forMe ? (
+          forMe || mark === "square" ? (
             <View style={styles.waitMark}>
-              <WaitMark />
+              <WaitMark still={!forMe} />
             </View>
           ) : (
             mark
           )
         }
-        actions={actions}
+        actions={
+          more?.length ? (
+            <>
+              {actions}
+              <EventPillAction
+                icon="more"
+                label={t("common.more")}
+                onPress={() =>
+                  showActionSheet(
+                    markedParts(words)
+                      .map((p) => p.text)
+                      .join(""),
+                    more,
+                  )
+                }
+              />
+            </>
+          ) : (
+            actions
+          )
+        }
         below={below}
       >
         {pillWords(words, c.ink)}

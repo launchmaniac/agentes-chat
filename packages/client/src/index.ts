@@ -14,10 +14,12 @@ import type { ApiClient } from "./api/client";
 import type { FetchLike } from "./api/http";
 import { createHttpApi } from "./api/http-client";
 
+export * from "./api/agent-email";
 export * from "./api/agent-proxies";
 export * from "./api/ai-hub";
 export * from "./api/client";
 export * from "./api/context";
+export * from "./api/email-domain";
 export * from "./api/http";
 export * from "./api/http-client";
 export * from "./api/keys";
@@ -52,6 +54,7 @@ export {
   type BrowserLiveUnavailable,
   type BrowserModifiers,
   type BrowserPointer,
+  type BrowserRefusal,
   type BrowserStep,
   type BrowserTrailKind,
   type BrowserTrailLine,
@@ -328,6 +331,7 @@ export {
   toggleEditRole,
   type UpdateDashboardInput,
   type UpdateWidgetInput,
+  useAllowWidget,
   useAskWidgetChange,
   useBuildOnceAi,
   useConfirmWidget,
@@ -359,6 +363,7 @@ export {
   WIDGET_LINE_NOTE_MS,
   WIDGET_STILL_MS,
   type Widget,
+  type WidgetAllow,
   type WidgetCostEstimate,
   type WidgetCostLine,
   type WidgetDetail,
@@ -382,6 +387,7 @@ export {
   type WidgetWait,
   type WidgetWidth,
   widgetAiReady,
+  widgetAllowWords,
   widgetCardStatus,
   widgetCostLine,
   widgetFailureCause,

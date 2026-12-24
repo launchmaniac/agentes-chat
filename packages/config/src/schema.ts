@@ -83,6 +83,18 @@ const commaList = (ok: (entry: string) => boolean, message: string, normalize = 
     )
     .refine((entries) => entries.every(ok), message);
 
+/** What a model costs: `input,output` or `input,output,cache read,cache write`, in US dollars per million tokens. */
+const tokenPrices = z
+  .string()
+  .regex(
+    /^\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*(,\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*)?$/,
+    "must be two prices in US dollars per million tokens, input then output, such as 0.1,0.4, or four with a cache read and a cache write after them, such as 0.1,0.4,0.01,0.125",
+  )
+  .transform((value) => {
+    const [input = 0, output = 0, cacheRead, cacheWrite] = value.split(",").map(Number);
+    return { input, output, ...(cacheRead === undefined ? {} : { cacheRead, cacheWrite }) };
+  });
+
 const HOST_LABELS = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 /**
  * A host name, or `*.` and a suffix of two labels or more (never a whole top-level domain). `localhost` is the one
@@ -1214,6 +1226,64 @@ export const envVars = {
     description: "How often IMAP folders watched by routines are checked for new mail.",
     section: "Email for agents",
   },
+  AGENT_MAIL_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Gives every agent an email address of its own, through MillionSend (its cloud, or a server of yours): a full access API key, not limited to a domain or an inbox. It goes with `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET` and `AGENT_MAIL_DOMAIN`: set all four or none.",
+    section: "Email for agents",
+    secret: true,
+  },
+  AGENT_MAIL_API_URL: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "Address of that MillionSend's API, the same as its own `PUBLIC_API_URL`: emails' files are only downloaded from there, so an internal address brings the emails and none of their files.",
+    section: "Email for agents",
+    example: "https://api.millionsend.com",
+  },
+  AGENT_MAIL_WEBHOOK_SECRET: {
+    schema: z.string().optional(),
+    description:
+      "Signing secret of the MillionSend webhook that tells this server about agents' email. Point it at `{PUBLIC_URL}/api/webhooks/agent-mail`, for the events `inbox.email.received`, `inbox.email.quarantined`, `email.delivered`, `email.bounced` and `email.complained`.",
+    section: "Email for agents",
+    secret: true,
+  },
+  AGENT_MAIL_DOMAIN: {
+    schema: z
+      .string()
+      .regex(new RegExp(`^${HOST_NAME}$`), "must be a lower-case domain name such as agents.example.com")
+      .optional(),
+    description:
+      "Domain the agents' addresses are under, each workspace on a name of its own (`ada@acme.agents.example.com`): verified in that MillionSend, with receiving on and inboxes allowed on its subdomains. It needs an MX record for `*.agents.example.com`, not only for `agents.example.com`. Use one that has no other mailboxes.",
+    section: "Email for agents",
+    example: "agents.example.com",
+  },
+  AGENT_MAIL_ONLY_ORGS: {
+    schema: z
+      .string()
+      .optional()
+      .transform((value) =>
+        value
+          ?.split(",")
+          .map((entry) => entry.trim().toLowerCase())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.uuid()).optional()),
+    description:
+      "While you try it out: only the workspaces with these ids (separated by commas) have email addresses for agents. Unset (default): every workspace.",
+    section: "Email for agents",
+    example: "7eeb9517-aed7-40d7-ad65-500be42ed147",
+  },
+  AGENT_MAIL_OWN_DOMAIN_ORGS: {
+    schema: commaList(
+      (entry) => entry === "*" || z.uuid().safeParse(entry).success,
+      "must be workspace ids separated by commas, or *",
+      (entry) => entry.toLowerCase(),
+    ),
+    description:
+      "Which workspaces may put their agents' addresses on a domain of their own (`ada@example.com`): their ids, separated by commas, or `*` for every one. Unset (default): none. Each such domain is added to the MillionSend team of `AGENT_MAIL_API_KEY`, and counts toward what that team may have.",
+    section: "Email for agents",
+    example: "*",
+  },
   EMAIL_REPLY_TO: {
     schema: z.string().optional(),
     description: "Optional Reply-To address for transactional emails.",
@@ -1542,21 +1612,24 @@ export const envVars = {
     section: "Chat",
   },
   VOICE_REPLY_PRICES: {
-    schema: z
-      .string()
-      .regex(
-        /^\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*(,\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*)?$/,
-        "must be two prices in US dollars per million tokens, input then output, such as 0.1,0.4, or four with a cache read and a cache write after them, such as 0.1,0.4,0.01,0.125",
-      )
-      .transform((value) => {
-        const [input = 0, output = 0, cacheRead, cacheWrite] = value.split(",").map(Number);
-        return { input, output, ...(cacheRead === undefined ? {} : { cacheRead, cacheWrite }) };
-      })
-      .optional(),
+    schema: tokenPrices.optional(),
     description:
       "What the calls' reply model costs, in US dollars per million tokens: input, then output, then optionally a cache read and a cache write, comma-separated. Its calls' usage is recorded at these prices. Without the cache prices, the `anthropic` style records a cache read at a tenth of the input price and a cache write at 1.25 times it (that API's 5-minute cache), and the `openai` style both at the input price. Only with `VOICE_REPLY_URL`.",
     section: "Chat",
     example: "0.1,0.4",
+  },
+  VOICE_TALK_MODEL: {
+    schema: z.string().trim().min(1).max(200).optional(),
+    description:
+      "A stronger model for agents' spoken answers in calls alone (ADR 0298), by the id sent to the calls' reply model endpoint: same address, API and key (`VOICE_REPLY_*`). Who answers each turn and the recaps stay on `VOICE_REPLY_MODEL`. It may think before it speaks, so its answers get a higher output cap. Set together with `VOICE_TALK_PRICES`; needs `VOICE_REPLY_URL`. Unset (default): spoken answers use `VOICE_REPLY_MODEL`.",
+    section: "Chat",
+  },
+  VOICE_TALK_PRICES: {
+    schema: tokenPrices.optional(),
+    description:
+      "What `VOICE_TALK_MODEL` costs, as `VOICE_REPLY_PRICES`: its answers' usage is recorded at these prices and told to the voice service, which counts them in the workspace's voice time. Give all four when its cache prices aren't the ones `VOICE_REPLY_PRICES` assumes. Only with `VOICE_TALK_MODEL`.",
+    section: "Chat",
+    example: "2,8,0.2,2.5",
   },
   VOICE_WHO_MODEL: {
     schema: z.enum(["reply", "router"]).optional(),
@@ -1791,7 +1864,7 @@ export const envVars = {
   WAKE_AT_RUN_START: {
     schema: z.stringbool().default(false),
     description:
-      "Asks a workspace's computer in standby to wake as soon as a person's message, an integration's post or the router's pick starts a run of an agent that thinks on it (a command-line brain), instead of once the run's job is picked up and its context built, so the wake overlaps them. Not for an agent that thinks with the API, one on hold, or a workspace that can't work. Off (default): the run asks when it lines up for the computer. Only matters with `MACHINE_PROVISIONING=external`.",
+      "Asks a workspace's computer in standby to wake as soon as a person's message, an integration's post or the router's pick starts a run of an agent that thinks on it (a command-line brain), and any other run as soon as its job is picked up, instead of once its context is built, so the wake overlaps them. Not for an agent that thinks with the API, one on hold, or a workspace that can't work. Off (default): the run asks when it lines up for the computer. Only matters with `MACHINE_PROVISIONING=external`.",
     section: "Operator",
   },
   TELEMETRY: {

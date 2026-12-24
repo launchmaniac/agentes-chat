@@ -236,10 +236,10 @@ test.skipIf(!posix)(
     expect(order.indexOf("tool_output")).toBeLessThan(order.indexOf("call:c-1"));
     // Live text: the message that came whole, then the streamed one.
     expect(deltas(second.events)).toBe("I’ll check the folder now.\n\nDone: tests pass.");
-    // One process, one thread; model and effort per turn (xhigh and max are high).
+    // One process, one thread; model and effort per turn, as sent.
     expect(t.starts()).toHaveLength(1);
     expect(t.rpcs("thread/start")).toHaveLength(1);
-    expect(t.rpcs("turn/start")[1]).toMatchObject({ model: "gpt-5.5", effort: "high" });
+    expect(t.rpcs("turn/start")[1]).toMatchObject({ model: "gpt-5.5", effort: "max" });
     expect(t.app.size).toBe(1);
     // The computer's own sign-in has a process open: a plan's route there waits (`brain-route.ts`).
     expect(t.app.holds(null)).toBe(true);
@@ -666,6 +666,30 @@ test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () =
     { type: "error", code: "plan_limit", message: "You've hit your usage limit. Try again later.", worked: false },
   ]);
 });
+
+test.skipIf(!posix)(
+  "a sign-in ChatGPT refuses is not_logged_in, and its process goes: the next turn starts one with the new sign-in",
+  async () => {
+    const t = await setup();
+    const refused = start(t.ctx, request(1, "ROUTING_401"));
+    await refused.done;
+    expect(notDeltas(refused.events)).toEqual([
+      {
+        type: "error",
+        code: "not_logged_in",
+        message: "workspace routing discovery unauthorized (401)",
+        retryable: true,
+      },
+    ]);
+    expect(t.app.size).toBe(0);
+    const again = start(t.ctx, request(2, "hi"));
+    await again.done;
+    expect(again.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+    expect(t.starts()).toHaveLength(2);
+    expect(t.rpcs("thread/resume")).toHaveLength(1);
+  },
+  20_000,
+);
 
 test.skipIf(!posix)(
   "a thread Codex lost starts again with the instructions; an account runs in its own Codex home",

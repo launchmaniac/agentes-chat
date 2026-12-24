@@ -47,7 +47,7 @@ import { feedbackOfferOf } from "@agenteschat/client/lib/feedback-offer";
 import { formatPercent } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { chippedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
-import { inWorkThread, workContinuable, workIsOver, workRequester } from "@agenteschat/client/lib/long-work";
+import { failedContinuable, inWorkThread, workIsOver, workRequester } from "@agenteschat/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@agenteschat/client/lib/machine-outages";
 import { isMediaAfterReply, messageMediaOf } from "@agenteschat/client/lib/media";
 import { memberRoleColor } from "@agenteschat/client/lib/member-groups";
@@ -546,8 +546,8 @@ function RowBody({
     </Text>
   ) : null;
   const stopped = isAgent && m.agentRunId && !mediaAfter ? stoppedOf(meta) : null;
-  // A long work's end after its AI provider failed: Continuar under it too.
-  const providerCut = isAgent && m.agentRunId && !stopped ? workContinuable(meta) : null;
+  // A long work's end after its AI provider failed, or an answer cut off midway: Continuar under it too.
+  const providerCut = isAgent && m.agentRunId && !stopped ? failedContinuable(meta) : null;
   const approvalId = approvalIdOf(meta);
   const question = isAgent ? questionOf(meta) : null;
   // An agent asks a person for a secret for its computer (ADR 0027).
@@ -1250,7 +1250,7 @@ function RowBody({
   const hasBubble = inBubble || (bubbled && cardCount > 0);
   const count = Number(inBubble) + cardCount;
   const textShape = inBubble && cardCount ? bubbleCorners(bubbleAt(run, 0, count), false) : shape;
-  const placement = bubbled && look.faces ? bubbleFaceAt(runAt, hasBubble || Boolean(attachments || media)) : null;
+  const placement = bubbled && look.faces ? bubbleFaceAt(runAt) : null;
   const faceLane = placement === "base" || placement === "space";
   const bareTime = bubbled && !hasBubble && (attachments || media) && m.local !== "failed";
   const face = (size: number) =>
@@ -1274,7 +1274,6 @@ function RowBody({
   const speaker =
     bubbled && nameLine ? (
       <View style={[lookRows.bubbleHead, faceLane && lookRows.bubbleLabel]}>
-        {placement === "heading" ? face(HEADING_FACE) : null}
         <View style={lookRows.bubbleAuthor}>{who(true)}</View>
       </View>
     ) : null;
@@ -1296,7 +1295,7 @@ function RowBody({
     !spilled;
   const stopUnderName = nameLine && stopFirst;
   // In Bolhas that line, with no bubble behind it, starts where the name does (a grouped row's where its turn's words do).
-  const stopInset = bubbled && stopFirst ? bareLineInset(placement, nameLine, BUBBLE_X) : 0;
+  const stopInset = bubbled && stopFirst ? bareLineInset(placement, BUBBLE_X) : 0;
   const nameOrWords = Boolean(inBubble || (nameLine && !bubbled) || pinLine || reportOpened || opener || words);
   return (
     <>
@@ -1784,7 +1783,12 @@ function StoppedLine({
           />
         ) : null}
         {m.author.id ? (
-          <FailureActions failedAgent={m.author.id} code={workContinuable(m.meta)?.code} runId={runId} />
+          <FailureActions
+            failedAgent={m.author.id}
+            code={failedContinuable(m.meta)?.code}
+            params={failedContinuable(m.meta)?.params}
+            runId={runId}
+          />
         ) : null}
       </View>
     );

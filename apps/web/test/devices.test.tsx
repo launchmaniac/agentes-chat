@@ -569,6 +569,29 @@ describe("Settings › Devices", () => {
     ]);
   });
 
+  test("a computer online where agents can't run anything: its page and row say so, what to do, and what it said", async () => {
+    const show = (path: string) =>
+      open(path, (devices) => {
+        const list = acmeDevices();
+        const mac = list.devices.find((d) => d.id === MAC) as ComputerDevice | undefined;
+        if (!mac) throw new Error("fixture");
+        mac.status = { kind: "ready" };
+        mac.workFailed = { agentIds: [LIA], since: "2026-12-23T18:00:00.000Z", error: "Failed to listen at ::1" };
+        devices.set(list);
+      });
+    await show(`/org/${ORG_ID}/settings/devices/${MAC}`);
+    const card = screen().getByRole("heading", { name: "Sam's MacBook Pro" }).closest(".ac-card") as HTMLElement;
+    expect(card.querySelector(".dv-permission")?.textContent).toBe(
+      "1 agent can't run anything on Sam's MacBook ProTheir commands, tasks and browser don't start there. Restart the computer and, if it goes on, update agentes.chat on it.What it said: Failed to listen at ::1",
+    );
+    expect(within(card).getByText("Needs you")).toBeTruthy();
+    cleanup();
+    await show(`/org/${ORG_ID}/settings/devices`);
+    const row = screen().getByText("Restart the computer").closest(".dv-row") as HTMLElement;
+    expect(row.querySelector(".dv-row__name")?.textContent).toBe("Sam's MacBook Pro");
+    expect(within(row).getByText("Needs you")).toBeTruthy();
+  });
+
   test("a computer whose runner is behind this server: its owner sees why and how to update it, no one else", async () => {
     const page = async (update: "command" | "installer" | null, canManage = true) => {
       cleanup();
@@ -1990,7 +2013,7 @@ describe("A device's page", () => {
 });
 
 describe("In the chat and the inbox", () => {
-  test("an agent waiting for a device: Try now, another device, Stop waiting; once it's back, an ended pill", async () => {
+  test("an agent waiting for a device: Try now, another device, Stop waiting behind its ⋯; once it's back, an ended pill", async () => {
     const state = acmeState();
     state.messages.push({
       id: "m-wait",
@@ -2028,9 +2051,26 @@ describe("In the chat and the inbox", () => {
     const card = document.querySelector(".rq-open") as HTMLElement;
     expect(card.textContent).toContain("Waiting for Ana's iPhone 15");
     expect(card.textContent).toContain("Ana's iMac is offline");
-    await click(within(card).getByRole("button", { name: "Try now" }));
+    // The sentence and its ⋯: Try now, another device and Stop waiting behind it.
+    const menu = async () => {
+      const more = within(card).getByRole("button", { name: "More options" });
+      more.focus();
+      await act(async () => {
+        fireEvent.keyDown(more, { key: "Enter" });
+        fireEvent.keyUp(more, { key: "Enter" });
+      });
+      await settle(2);
+      return screen().getByRole("menu");
+    };
+    expect(
+      within(await menu())
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Try now", "Use another device", "Stop waiting"]);
+    await click(screen().getByRole("menuitem", { name: "Try now" }));
     expect(calls(state, "devices.deviceWait")[0]?.args).toEqual([ORG_ID, "run-1", "retry"]);
-    await click(within(card).getByRole("button", { name: "Stop waiting" }));
+    await menu();
+    await click(screen().getByRole("menuitem", { name: "Stop waiting" }));
     expect(calls(state, "devices.deviceWait")[1]?.args).toEqual([ORG_ID, "run-1", "stop"]);
     // The server ends the wait and says so on the channel: the card flips without a reload.
     await act(async () =>

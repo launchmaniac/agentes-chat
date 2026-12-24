@@ -2,19 +2,15 @@ import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
-import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
+import { PLAN_ANSWER_TOOL } from "./ai-accounts/reply";
+import { openApprovalCard, publishApproval, replacedApprovals, supersedeApprovals } from "./approvals";
 import { authorityOfRun } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { readableChannelIds } from "./channels";
 import { codeSessionContext } from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionOf } from "./code-suggestions";
 import { isConfidential, threadIsConfidential } from "./confidential";
-import {
-  announceConsultationChange,
-  asksThroughAsker,
-  consultationCardThread,
-  consultationOrigin,
-} from "./consultations";
+import { announceConsultationChange, asksThroughAsker, cardOrigin } from "./consultations";
 import { APPROVAL_PAUSE_NEXT, getChannelCached } from "./context";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
@@ -285,6 +281,8 @@ export type ArtifactLink = {
   title: string;
   /** Only on the pending reply: an attached choice card already asks the person (ADR 0124). */
   waitsForChoice?: true;
+  /** Only on the pending reply: an attached vote waits for people's picks. */
+  waitsForVotes?: true;
   /** A picture's size (`pictureSize`): its card's box before it loads. */
   width?: number;
   height?: number;
@@ -1131,7 +1129,7 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
     !brief &&
     requests.questions.length + requests.secretRequestIds.length > 0 &&
     (run.trigger === "dm" || (await asksThroughAsker(tx, run)))
-      ? await consultationOrigin(tx, run.orgId, run.id)
+      ? await cardOrigin(tx, run.orgId, run.id, run.channelId)
       : null;
   const asked = origin ? { channelId: origin.channelId, threadId: origin.threadId } : home;
   // Several works may ask in the same timeline, out of order. Each card points back to its own request.
@@ -1247,6 +1245,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
 
   // What its requests wait for once approved: what it was told already waited here when it started (ADR 0182).
   const afterIds = requests.approvals.length > 0 ? await heldHereIds(tx, run) : [];
+  // The card this run posted in a conversation for a re-ask: the run's later requests there join it.
+  const posted = new Map<string, string>();
   for (const approval of requests.approvals) {
     const meta = {
       ...bodyCode("approval_request", { title: approval.title }),
@@ -1254,26 +1254,33 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       ...(approval.why ? { why: approval.why } : {}),
       ...(approval.origin ? { origin: approval.origin } : {}),
     };
-    const to =
-      !brief && approval.channelId !== run.channelId
-        ? {
-            channelId: approval.channelId,
-            threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
-          }
-        : home;
-    // Several requests of the agent in one conversation share one card: this one joins it, live.
+    const elsewhere = !brief && approval.channelId !== run.channelId;
+    const placed = elsewhere ? await cardOrigin(tx, run.orgId, run.id, run.channelId) : null;
+    const to = elsewhere
+      ? { channelId: approval.channelId, threadId: placed ? placed.threadId : approval.threadRootId }
+      : home;
+    // Several requests of the agent in one conversation share one card: this one joins it, live. One that asks again
+    // for what is still waiting there gets a card of its own instead, at the bottom: the one to decide is the newest,
+    // and the older card says it was replaced by the version below. This run's other requests join that new card.
     const threadRootId = place && to === home ? place.threadRootId : approval.threadRootId;
-    const joined = await openApprovalCard(tx, {
-      orgId: run.orgId,
-      agentId: run.agentId,
-      channelId: to.channelId,
-      threadRootId,
-      runId: run.id,
-      exceptId: approval.id,
-      tool: approval.tool,
-    });
+    const conversation = `${to.channelId}:${threadRootId}`;
+    const replaced = await replacedApprovals(tx, approval, { channelId: to.channelId, threadRootId });
+    const joined =
+      (approval.tool === PLAN_ANSWER_TOOL ? undefined : posted.get(conversation)) ??
+      (replaced.length > 0
+        ? null
+        : await openApprovalCard(tx, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            channelId: to.channelId,
+            threadRootId,
+            runId: run.id,
+            exceptId: approval.id,
+            tool: approval.tool,
+          }));
     if (joined && (await linkRunActions(tx, run.orgId, run.id, joined)) > 0) out.withReceipts.push(joined);
     const messageId = joined ?? (await card(to, `Approval request: ${approval.title}`, meta)).id;
+    if (replaced.length > 0) posted.set(conversation, messageId);
     const [linked] = await tx
       .update(approvals)
       .set({
@@ -1282,11 +1289,12 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         threadRootId,
         // A routine's approval lives where its card is: decided, announced and listed there.
         ...(brief ? { channelId: home.channelId, threadRootId: home.threadId ?? messageId } : {}),
+        ...(placed?.apart ? { threadRootId: messageId } : {}),
       })
       .where(eq(approvals.id, approval.id))
       .returning();
     out.approvals.push(linked ?? approval);
-    out.superseded.push(...(await supersedeApprovals(tx, linked ?? approval)));
+    out.superseded.push(...(await supersedeApprovals(tx, linked ?? approval, replaced)));
   }
   return out;
 }
