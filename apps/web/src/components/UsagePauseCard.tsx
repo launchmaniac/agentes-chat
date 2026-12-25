@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
+import { useStopRoutine } from "@/components/StopRoutineDialog";
 import { SeeUsageQueue, UsageQueueDialog } from "@/components/UsageQueue";
 import { useWhoThinks } from "@/components/who-thinks-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -84,33 +85,40 @@ export function DontRunButton({
   may,
   count = 1,
   state,
+  routine,
 }: {
   runId: string | null;
   may: boolean;
   count?: number;
   /** A card that locks its other buttons on it keeps the state itself. */
   state?: ReturnType<typeof useDontRun>;
+  /** The run is this routine's: it asks first, as every stop of one does. */
+  routine?: { title: string | null; agentId: string };
 }) {
   const { t } = useTranslation();
   const own = useDontRun(runId);
   const dontRun = state ?? own;
+  const { askStop, dialog } = useStopRoutine();
   if (!runId) return null;
   return (
-    <TextAction
-      pending={dontRun.pending}
-      disabled={!may}
-      title={t(may ? "usageCard.dontRunHint" : "usageCard.dontRunForbidden")}
-      onClick={dontRun.run}
-    >
-      {count > 1 ? t("usageCard.dontRunThese", { count }) : t("usageCard.dontRun")}
-    </TextAction>
+    <>
+      <TextAction
+        pending={dontRun.pending}
+        disabled={!may}
+        title={t(may ? "usageCard.dontRunHint" : "usageCard.dontRunForbidden")}
+        onClick={routine ? () => askStop({ ...routine, atLimit: true, onStop: dontRun.run }) : dontRun.run}
+      >
+        {count > 1 ? t("usageCard.dontRunThese", { count }) : t("usageCard.dontRun")}
+      </TextAction>
+      {dialog}
+    </>
   );
 }
 
 /**
  * Under an agent's "I'll answer when the plan resets", one waiting pill: the waiting square and who waits until when
  * ("Ada volta às 9:00"), everything else behind its ⋯: the way out for whoever may take it (`usageWaitFix`: another
- * account of its AI, another model, a higher budget), "Ver fila" and "Não rodar". When the plan was last read shows on
+ * account of its AI or another AI it has, another model, a higher budget), "Ver fila" and "Não rodar". When the plan was last read shows on
  * hover.
  */
 export function UsageWaitCancel({ message, wait }: { message: Message; wait: UsageWait }) {
@@ -167,6 +175,9 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
         menu={
           <>
             {fix && onFix && <MenuItem onSelect={onFix}>{t(`usageCard.${fix}`)}</MenuItem>}
+            {fix === "addAccount" && thinks && (
+              <MenuItem onSelect={() => thinks.open(agentId)}>{t("usageCard.chooseBrain")}</MenuItem>
+            )}
             {agentId && <MenuItem onSelect={() => setQueueOpen(true)}>{t("queue.see")}</MenuItem>}
             {may && wait.runId && (
               <MenuItem disabled={dontRun.pending} onSelect={() => void dontRun.run()}>

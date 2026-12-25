@@ -1,11 +1,12 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, inArray, schema, sql } from "@agenteschat/db";
 import { requireChannelAccess } from "../channels";
 import { threadIsConfidential } from "../confidential";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent } from "../events";
 import type { Judge } from "../judge";
 import { getMessage, groupReactions } from "../messages";
+import { missedCallText } from "../notices";
 import { notifyReaction } from "../notification-producers";
 import { enqueue } from "../outbox";
 import { queueSurfaceReaction } from "../surfaces/reactions";
@@ -24,6 +25,9 @@ const { messageReactions, contextUsage, contextItems, messages } = schema;
 
 const excerpt = (t: string, n = 120) => (t.length > n ? `${t.slice(0, n - 1)}…` : t).replace(/\s+/g, " ");
 
+/** Whether a no to this request teaches its agent: never in work a stranger's email started, who can steer what it says. */
+export const teaches = (approval: Pick<Approval, "origin">) => approval.origin?.stranger !== true;
+
 /**
  * A refused approval teaches the agent (with the reason) and is recorded as
  * an outcome. Verified: a person decided. Called after the decision commits.
@@ -35,6 +39,7 @@ export async function learnFromRefusal(
   if (approval.status !== "refused") return null;
   // Nothing of a confidential thread becomes memory (ADR 0190): the card's title and the reason given quote it.
   if (await threadIsConfidential(deps.db, approval.orgId, approval.threadRootId)) return null;
+  if (!teaches(approval)) return null;
   const outcome = await recordOutcome(deps.db, {
     orgId: approval.orgId,
     kind: "approval_refused",
@@ -142,7 +147,7 @@ export async function addReaction(
   pubsub?: PubSub,
 ) {
   const message = await getMessage(db, orgId, messageId);
-  if (!message || message.deletedAt) throw new NotFoundError("Message not found");
+  if (!message || message.deletedAt || missedCallText(message.meta)) throw new NotFoundError("Message not found");
   await requireChannelAccess(db, userId, orgId, message.channelId);
   if (!isValidReaction(reaction)) throw new ValidationError("reaction must be +1, -1 or an emoji");
   const added = await db.transaction(async (tx) => {
@@ -253,7 +258,7 @@ export async function addAgentReaction(
  * in the next reflection of the thread as human feedback.
  */
 export async function applyReactionFeedback(
-  db: Database,
+  db: Executor,
   input: { orgId: string; messageId: string; reaction: string },
 ) {
   const [m] = await db

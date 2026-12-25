@@ -77,7 +77,11 @@ export const MACHINE_STALE_MS = 3 * HEARTBEAT_MS;
  */
 export const TASK_OFFLINE_GRACE_MS = 2 * 60_000;
 
-export const MACHINE_LIMITS = { nameChars: 80 };
+/**
+ * `descriptionChars`: a device's description (`machines.description`, `machine_phones.description`), kept short
+ * because the prompt of every agent in the workspace names it, and `promptDescriptionChars` of it does there.
+ */
+export const MACHINE_LIMITS = { nameChars: 80, descriptionChars: 280, promptDescriptionChars: 140 };
 
 /**
  * Server-side signals (never forwarded to clients), for whichever replica
@@ -222,6 +226,11 @@ export const MAINTENANCE_LONGEST_MS = 24 * 60 * 60_000;
 
 /** How a computer's socket closes when our own server stops (a deploy, a restart): never the computer's doing. */
 export const SERVER_STOP_CLOSE = { code: 1001, reason: "server stopping" } as const;
+/**
+ * How it closes when our server hands the computer to another of its processes: any code but 1001, which every runner
+ * waits up to 30 s after, so it dials again within a second.
+ */
+export const SERVER_HANDOVER_CLOSE = { code: 1012, reason: "handed over" } as const;
 
 let serverStartedAt: number | null = null;
 /** The longest our own stop (a deploy) keeps a computer cut off by it reconnecting: one gone longer is just offline. */
@@ -283,7 +292,7 @@ export function shownReconnecting(row: ReconnectRow, now = new Date()): ShownMai
   const closed = last && Date.parse(last.at) >= seen ? last : undefined;
   if (closed?.code === RUNNER_STOPPED_CLOSE && row.kind !== "managed") return null;
   const ourStop =
-    closed?.code === SERVER_STOP_CLOSE.code &&
+    (closed?.code === SERVER_STOP_CLOSE.code || closed?.code === SERVER_HANDOVER_CLOSE.code) &&
     serverStartedAt !== null &&
     serverStartedAt > seen &&
     serverStartedAt - Date.parse(closed.at) < SERVER_DOWN_LONGEST_MS;
@@ -491,6 +500,21 @@ export const cleanMachineName = (name: string | undefined | null) =>
     .replace(/[\p{Cc}]/gu, " ")
     .trim()
     .slice(0, MACHINE_LIMITS.nameChars);
+
+/**
+ * A device's description as it is kept: one line (it is named on one line of the prompt), with no control characters,
+ * within `MACHINE_LIMITS.descriptionChars` (`device.description_too_long` past it). Empty clears it.
+ */
+export function cleanDeviceDescription(text: string) {
+  const clean = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  if (clean.length > MACHINE_LIMITS.descriptionChars) {
+    throw new ValidationError(
+      `Keep the description to ${MACHINE_LIMITS.descriptionChars} characters`,
+      "device.description_too_long",
+    );
+  }
+  return clean;
+}
 
 /** `machine.status { machineId, online }` to every member of the org. */
 export async function publishMachineStatus(

@@ -409,6 +409,8 @@ const CODING =
 const EDITOR_HELP =
   "the editor's own help while typing: agentes.chat's model drafts, or links are checked as they are typed; an app writes the text itself and saves it with the same tools";
 const EMAIL_CODE = "needs a code sent by email to the person";
+const AGENT_MAILBOX =
+  "what a person has read of an agent's email, and Spam: an email held there is looked at and let out by a person in the app, never by a program (ADR 0333)";
 const FIRST_AGENTS =
   "the person picks the first agents their AI proposed in the app (ADR 0264); propose_first_agents sends the options";
 const IDENTITY = "proves who the person is: an app acting as them proves nothing";
@@ -452,6 +454,13 @@ const APP_ONLY: Record<string, string> = {
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   // AGENT_PACKAGES
   "POST /agent-packages/:messageId": AGENT_PACKAGES,
+  // AGENT_MAILBOX
+  "POST /agents/:agentId/email/read": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/read": AGENT_MAILBOX,
+  "DELETE /agents/:agentId/email/threads/:threadId/read": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/spam": AGENT_MAILBOX,
+  "DELETE /agents/:agentId/email/threads/:threadId/spam": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/items/:itemId/release": AGENT_MAILBOX,
   // ANALYTICS
   "POST /api/app/client-vitals": ANALYTICS,
   "PUT /api/app/me/product-analytics": ANALYTICS,
@@ -469,6 +478,7 @@ const APP_ONLY: Record<string, string> = {
   "PUT /agents/:agentId/coding": CODING,
   "POST /agents/:agentId/coding/projects": CODING,
   "POST /coding-tasks/:id": CODING,
+  "POST /coding-tasks/:id/merge": CODING,
   // AT_THE_DEVICE
   // The computer's owner enters the Wire code and controls disconnection in the app (ADR 0323).
   "POST /maestri": AT_THE_DEVICE,
@@ -539,6 +549,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/device-accounts/switch": IDENTITY,
   "POST /api/app/email-undo": IDENTITY,
   "POST /api/app/github-link-undo": IDENTITY,
+  "POST /api/app/me/meeting-google": IDENTITY,
+  "DELETE /api/app/me/meeting-google": IDENTITY,
+  "POST /api/app/me/meeting-google/skip": IDENTITY,
   "POST /api/app/me/password": IDENTITY,
   "DELETE /api/app/me/sign-ins/:provider": IDENTITY,
   "DELETE /api/app/me/surface-links/:id": IDENTITY,
@@ -757,10 +770,10 @@ const APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/meetings": AT_THE_DEVICE,
   "POST /meetings/:meetingId/leave": AT_THE_DEVICE,
   "POST /meetings/:meetingId/again": AT_THE_DEVICE,
-  "POST /meetings/:meetingId/asks/:askId": AT_THE_DEVICE,
   "PUT /meetings/:meetingId/file": AT_THE_DEVICE,
   "POST /meeting-invites/:inviteId": AT_THE_DEVICE,
   "POST /calls/:callId/recap/tasks": GAP_STEP,
+  "PUT /calls/:callId/agent-call": GAP_STEP,
   "PUT /first-delivery": GAP_STEP,
   "POST /plugins/:pluginId/restart": GAP_STEP,
   "POST /right-hand/forget-learned": GAP_STEP,

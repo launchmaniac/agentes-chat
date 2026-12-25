@@ -1,3 +1,4 @@
+import { refusesComputer, useDesktopStatus } from "@agenteschat/client";
 import { CALL_AI_ICON, callAiSilent } from "@agenteschat/client/lib/call-ai";
 import { NAME_WAIT_MS } from "@agenteschat/client/lib/call-card";
 import { cameraSceneMeta } from "@agenteschat/ui/camera/catalog";
@@ -5,7 +6,7 @@ import type { OfficeView } from "@agenteschat/ui/camera/office";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -16,11 +17,21 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { RippleSky } from "@/sky/Sky";
-import { Icon, type IconName, InkOrbit, InlineIcon, PressScale, Text, useReducedMotion, useTheme } from "@/ui";
+import {
+  Icon,
+  type IconName,
+  InkOrbit,
+  InlineIcon,
+  Pressable,
+  PressScale,
+  Text,
+  useReducedMotion,
+  useTheme,
+} from "@/ui";
 import { withAlpha } from "@/ui/palette";
 import { SPACE } from "@/ui/rhythm";
 import { AgentFace, Face } from "../shared/Face";
-import { useDirectory } from "../shared/hooks";
+import { useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { AgentCamera, reactionFace } from "./AgentCamera";
 import { HandChip, HandFace } from "./hand";
@@ -46,22 +57,23 @@ export function RingingFace({
   agent,
   size,
   rings = true,
-  style,
+  color,
   children,
 }: {
   agent: boolean;
   size: number;
   rings?: boolean;
-  style?: StyleProp<ViewStyle>;
+  /** The rings', where an outline's own wouldn't be seen on what is behind them. */
+  color?: string;
   children: ReactNode;
 }) {
   const still = useReducedMotion();
   return (
-    <View style={[{ width: size, height: size }, style]}>
+    <View style={{ width: size, height: size }}>
       {rings && !still ? (
         <>
-          <RingOut delay={0} size={size} agent={agent} />
-          <RingOut delay={600} size={size} agent={agent} />
+          <RingOut delay={0} size={size} agent={agent} color={color} />
+          <RingOut delay={600} size={size} agent={agent} color={color} />
         </>
       ) : null}
       {children}
@@ -69,7 +81,17 @@ export function RingingFace({
   );
 }
 
-function RingOut({ delay, size, agent }: { delay: number; size: number; agent: boolean }) {
+function RingOut({
+  delay,
+  size,
+  agent,
+  color,
+}: {
+  delay: number;
+  size: number;
+  agent: boolean;
+  color: string | undefined;
+}) {
   const { colors } = useTheme();
   const k = useSharedValue(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: started once, as it mounts.
@@ -82,7 +104,7 @@ function RingOut({ delay, size, agent }: { delay: number; size: number; agent: b
       pointerEvents="none"
       style={[
         styles.ringOut,
-        { borderColor: colors.outline, borderRadius: size * 0.3 },
+        { borderColor: color ?? colors.outline, borderRadius: size * 0.3 },
         agent && { borderBottomLeftRadius: size * 0.09 },
         style,
       ]}
@@ -159,6 +181,19 @@ export function CallVideo({
 }
 
 /**
+ * An agent's shared screen as its computer's state says: whether a tap may open that computer, once known (someone who
+ * sees it through this call alone has no page to open), and whether it is hidden for the agent's other work.
+ */
+export function useWatchable(agentId: string, shares: boolean) {
+  const status = useDesktopStatus(useOrgId(), agentId, { enabled: shares });
+  return {
+    mayOpen: shares && status.isFetched && !refusesComputer(status),
+    // Not a last share's answer, which stays here past the refusal that ended it.
+    busy: shares && status.isSuccess && status.isFetchedAfterMount && status.data.reason === "busy_elsewhere",
+  };
+}
+
+/**
  * One tile of the call: a person's camera or face, an agent's live face looking where its worker says, the name and
  * its chip under it, a ring while speaking, and the marks: a person's microphone off, an agent's voice used up for the
  * month (a tap explains it). An agent whose AI can't answer says why in the chip, and a tap on it explains.
@@ -219,7 +254,7 @@ export function CallTile({
   const naming = !known && !late;
   const chip = chipText(t, tile, viewer, (id) => dir.nameOf({ type: "person", id }), language);
   const { controlledBy } = tile;
-  const opens = tile.kind === "agent" && tile.screen;
+  const opens = useWatchable(tile.id, tile.kind === "agent" && tile.screen).mayOpen;
   const down = dropped ?? (tile.chip === "reconnecting" || tile.chip === "connecting" ? "trying" : undefined);
   const look = agent ? agentLook(agent) : null;
   // The agent's own tone: its colour's name ("sky", "violet") is no colour React Native draws as ours.

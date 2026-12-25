@@ -157,10 +157,19 @@ Each of those answers still pinged the person and marked the conversation unread
 3. **What is never marked.** A message that mentions the person; anything they have to act on (a question, an approval,
    a secret request, a screen handed to them, a card with buttons, a card of options or a vote, a tool switched off, why an agent can't answer); a DM
    an agent sends for someone; a routine's result; an answer to a message from an outside chat (`via.kind` `surface`).
-   Nor is an answer once the person themselves took part (`tookPart`), since it answers them too: they wrote, since the
-   app's message, in the conversation it goes to or into a run of the app's request, they answered a question of one, or
-   what they wrote waited on the same run as the app's message (a run that ends unread hands both on to one that answers
-   them together).
+   Nor is an answer once the person themselves took part (`tookPart`), since it answers them too: what they wrote
+   reached a run of the app's request (posted into it, or read by it later), whichever agent's run in the chain it is;
+   they wrote in the thread the answer goes to, since the app's message; they answered a question of one of those runs;
+   or what they wrote waited on the same run as the app's message (a run that ends unread hands both on to one that
+   answers them together).
+
+   *Changed 2026-12-25:* anything they wrote at the top level of the same channel or DM used to count as well, so one
+   short message about something else brought back the pings of every request their app had in progress there: the end
+   of a background work, another agent's answer to a hand-off, the agent's own later turn. What they write loose now
+   starts a chain of its own, whose answers reach them because it roots in their words.
+4. **An app's message passed on to a background work.** The follow-up of that work's end (`work_follow_up`) roots in the
+   person whose words were passed on. When an app sent all of them, its notice says so (`refs.viaApp`) and what it
+   answers is marked too; with one the person wrote among them, it is theirs to hear.
 
 ## Amendment (2026-12-23): which workspace a push is from
 
@@ -210,3 +219,15 @@ never when to @mention a person, and a routine's note to its own agent rang whoe
 No model judges a mention. A missed request costs far more than one ping too many, and a judge would silence some, delay
 the ping and take back a red number already shown. `eval/behavior-cases.json` (`person-mention-*`) checks both sides of
 rule 6; every case that needs the person must reach her in every run before those words change.
+
+## Amendment (2026-12-24): agents' mentions, and the waiting approvals email (§8)
+
+1. **Agents' mentions and DMs are a category of their own** (`agentMentions`, on by default), told by who wrote the
+   notification (`noticeCategoryOf`), so a person can keep people's and quiet the agents'. A DM an agent sends for
+   someone (`latest.onBehalfOf`) is that person's. What waits on the person stays `waiting`. Who had turned mentions
+   off keeps hearing neither until they choose (`noticeCategoryOn`).
+2. **The email about approvals still waiting is a choice too** (`waitingEmail`, on by default), kept with the others
+   and read as the email is queued (`queueApprovalDigests`). The settings leave it out where the server sends no email.
+   Each request in it reads as on its card, in the person's language (`approvalTitleIn`).
+3. **Older phone apps** have no words for either, so `notification-prefs` lists them only for `all=1`. Without it,
+   `mentions` turns the agents' with it: it is the only switch those apps have for both.

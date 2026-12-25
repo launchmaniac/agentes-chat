@@ -13,6 +13,7 @@ import {
   DEFAULT_ROUTER_POLICY,
   decidedByOf,
   drainOutbox,
+  GO_AHEAD,
   insertMessage,
   insertMessageWithRuns,
   listMessages,
@@ -201,6 +202,7 @@ describe("who a message speaks to, for the small model", () => {
       candidates: [cand("ada"), cand("theo")],
     });
     expect(system).toContain(`- ${SPOKEN_TO}`);
+    expect(system).toContain(`- ${GO_AHEAD}`);
     expect(system).toContain("First give `addressee`");
     expect(Object.keys(answer.properties)[0]).toBe("addressee");
     expect(answer.properties.addressee).toEqual({ type: "string", enum: ["ada", "theo", "none"] });
@@ -713,6 +715,17 @@ describe("routeMessage", () => {
       await ask(20);
       await postPersonMessage({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, f.general.id, { body: "almoço?" });
       expect(await route((await post("pode sim")).id)).toEqual([]);
+    });
+
+    test("a quote of the agent's message is still for it right after someone else spoke", async () => {
+      const { bia, ask, route } = await room();
+      const question = await ask(3);
+      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, f.general.id, { body: "almoço?" });
+      const quote = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+        body: "pode sim",
+        replyTo: question.id,
+      });
+      expect(await route(quote.id)).toEqual([f.agent.id]);
     });
 
     test("not hours later", async () => {
@@ -1308,13 +1321,14 @@ describe("what the router reads, and a person's messages in a row", () => {
 
   test("the slice's size: each message cut, about 4,000 characters in all", async () => {
     await team();
-    for (let i = 10; i >= 1; i--) await say(`${i} ${"x".repeat(1000)}`, i * 60);
+    for (let i = 10; i >= 1; i--) await say(`${i} ${"x".repeat(1000)} end ${i}`, i * 60);
     const asked = await say("e agora?", 0);
     const { strategy, inputs } = judge();
     await route(strategy, asked.id);
     const thread = inputs[0]?.thread ?? [];
     for (const l of thread) expect(l.body).toHaveLength(ROUTER_SLICE.charsPerMessage);
-    expect(thread.every((l) => l.body.endsWith("…"))).toBe(true);
+    // Its start and its end: an offer or a question closes a message.
+    expect(thread.every((l) => l.body.includes("…") && l.body.endsWith(` end ${l.body[0]}`))).toBe(true);
     // The newest that fit: 8 messages of 500 characters.
     expect(thread.map((l) => l.body.split(" ")[0])).toEqual(["8", "7", "6", "5", "4", "3", "2", "1"]);
     expect(thread.reduce((n, l) => n + l.body.length, 0)).toBeLessThanOrEqual(ROUTER_SLICE.chars);

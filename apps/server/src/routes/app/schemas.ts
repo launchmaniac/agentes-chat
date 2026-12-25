@@ -544,6 +544,10 @@ export const AgentBrakes = z
       description: "Its project (a repository, a product): agents of different projects don't call each other.",
     }),
     otherProjects: z.boolean().openapi({ description: "It may call agents of other projects too." }),
+    callPeople: z.boolean().openapi({
+      description:
+        "It may ring a person, in a call, when something is urgent. Off: only calls people ask for. Where `GET /calls/available` says `agentCalls`.",
+    }),
   })
   .openapi("AgentBrakes");
 
@@ -907,7 +911,15 @@ export const Channel = z
   .openapi("Channel");
 
 const MessageUsage = z
-  .object({ model: z.string(), inputTokens: z.number(), outputTokens: z.number() })
+  .object({
+    model: z.string(),
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    paidBy: z.object({ plan: z.string().nullable(), owner: z.string().nullable() }).optional().openapi({
+      description:
+        "Whose plan the run spent: its name (never an email) and its owner's; `plan` null: the workspace's own API key. Absent when unknown.",
+    }),
+  })
   .openapi("MessageUsage", { description: "Agent messages: model and tokens of the run that wrote it (no money)." });
 
 export const AgentAction = z
@@ -1168,6 +1180,10 @@ const MessageBase = z.object({
     description: "On a run's last message here: the works it handed over to other agents, each with its line.",
   }),
   createdAt: z.string(),
+  editedAt: z.string().nullable().openapi({
+    description:
+      "When its words last changed: a routine's post of the day that was added to (`meta.routineAdds` says where each addition starts). Null: as it was posted.",
+  }),
 });
 
 export const Message = MessageBase.extend({

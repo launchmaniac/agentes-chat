@@ -284,6 +284,7 @@ import type {
   MailImapInput,
   MailProviders,
   Me,
+  MeetingGoogle,
   Member,
   Memory,
   Message,
@@ -710,6 +711,21 @@ export interface ApiClient {
     approval(session: string): Promise<ViewApproval>;
     /** Approves or refuses the page's request, and ends the page. */
     decide(session: string, input: { decision: "approve" | "refuse"; reason?: string }): Promise<{ status: string }>;
+  };
+  /** The Google account Lodi knows me by in a Google Meet (ADR 0298). Per person, for all my workspaces. */
+  meetingGoogle: {
+    get(): Promise<MeetingGoogle>;
+    /**
+     * Google's page to open. Back as a connector's sign-in: `connected=meeting-google` on `returnTo`, or
+     * `connector_error=meeting_google.taken`; the phone app and the desktop app's window finish it with
+     * `connectors.completeOAuth(orgId)`. `meeting_google.off` (404).
+     */
+    start(orgId: string, returnTo?: string): Promise<{ authorizeUrl: string }>;
+    unlink(): Promise<void>;
+    /** Which card of a Google Meet offers it to me, by the meeting's call. */
+    offer(orgId: string, callId: string): Promise<{ on: "meeting" | "recap" | null }>;
+    /** Not now, beside that call's meeting: `offer` ends with the second. */
+    skip(orgId: string, callId: string): Promise<void>;
   };
   /** Linking an outside chat surface to my account (ADR 0187). Per person, not per organization. */
   surfaces: {
@@ -1355,6 +1371,8 @@ export interface ApiClient {
         liveRef?: LiveRefInput;
         /** "Citar": the passages quoted in `body`, in order, each with its message or file. Stored as `meta.quotes`. */
         quotes?: { text: string; messageId?: string; artifactId?: string }[];
+        /** Coding sessions of mine `body` names as `#handle`. The server stores the ones it links in `meta.codingRefs`. */
+        codingRefs?: { handle: string; connectionId: string; sessionId: string }[];
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1396,6 +1414,8 @@ export interface ApiClient {
       reason?: string,
       always?: boolean | "everyone",
       via?: string,
+      /** The person was shown the whole of it: a request that is `readFirst` takes it (else 409 `approval.read_first`). */
+      read?: boolean,
     ): Promise<Approval>;
     refuse(orgId: string, approvalId: string, reason?: string, via?: string): Promise<Approval>;
     /** Withdraws an action approved ahead before its time: its routine's run won't do it. */
@@ -1434,20 +1454,29 @@ export interface ApiClient {
     list(orgId: string, options?: { others?: boolean }): Promise<Connection[]>;
     /**
      * `personal`: the person's own connection, which any member adds. `serverUrl`: a git host at an address of one's
-     * own (a company's GitLab, a git server).
+     * own (a company's GitLab, a git server). `initialAgentIds`: the agents a first connection is for (none with an
+     * empty list), every one when absent.
      */
     connectWithKey(
       orgId: string,
-      input: { connector: string; apiKey: string; label?: string; personal?: boolean; serverUrl?: string },
+      input: {
+        connector: string;
+        apiKey: string;
+        label?: string;
+        personal?: boolean;
+        serverUrl?: string;
+        initialAgentIds?: string[];
+      },
     ): Promise<Connection>;
     /**
      * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.
      * `viaComputer`: an MCP sign-in returns through the person's desktop app (ADR 0299); the answer says when it does.
+     * `initialAgentIds`: as in `connectWithKey`.
      */
     startOAuth(
       orgId: string,
       connector: string,
-      input: { returnTo: string; personal?: boolean; viaComputer?: boolean },
+      input: { returnTo: string; personal?: boolean; viaComputer?: boolean; initialAgentIds?: string[] },
     ): Promise<OAuthStart>;
     /**
      * The desktop app's window listens for a sign-in through the computer (`connector.relay.arm`) on `device`, or its
@@ -1470,7 +1499,8 @@ export interface ApiClient {
       orgId: string,
       input: { state: string; code: string; iss?: string },
     ): Promise<{
-      connectionId: string;
+      /** Absent for `meeting-google` (`meetingGoogle`), which makes no connection. */
+      connectionId?: string;
       connector: string;
       /** Absent from an older server. */
       outcome?: ConnectOutcome;
@@ -1869,7 +1899,8 @@ export interface ApiClient {
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
     /** "Forget all" on the right hand's Memory tab: what it learned from me on its own, for me alone. */
     forgetRightHandLearned(orgId: string): Promise<{ forgotten: number }>;
-    edit(orgId: string, memoryId: string, text: string): Promise<Memory>;
+    /** Its text and its title (`summary`) together: a new text sent alone clears the title. */
+    edit(orgId: string, memoryId: string, to: { text: string; title: string }): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
     /** Confirmar (ADR 0167): trusted and verified, by who may edit it or the person who said it. */
@@ -1914,6 +1945,7 @@ export interface ApiClient {
         headers?: RequestHeader[];
         /** The person's own connection, which any member adds. */
         personal?: boolean;
+        /** The agents a new account is for (none with an empty list); every one when absent. */
         initialAgentIds?: string[];
         /** Its sign-in returns through the person's desktop app (ADR 0299). */
         viaComputer?: boolean;
@@ -2279,11 +2311,11 @@ export interface ApiClient {
       slug: string,
       access: Partial<WikiAccess> & Pick<WikiAccess, "audience">,
     ): Promise<WikiPage>;
-    /** A folder's audience, and the closest limited folder above it. */
+    /** A folder's audience, the closest limited folder above it and the agent that wrote most of its pages. */
     folderAudience(
       orgId: string,
       folder: string,
-    ): Promise<{ own: WikiFolderAudience | null; above: WikiFolderAudience | null }>;
+    ): Promise<{ own: WikiFolderAudience | null; above: WikiFolderAudience | null; writerAgentId?: string | null }>;
     /** Reaches the pages in it and its subfolders, and the pages that land in it later. */
     setFolderAudience(orgId: string, folder: string, access: WikiAccess): Promise<{ folder: string; pages: number }>;
     /** To the trash (restored from the Lixeira for 30 days). */
@@ -2484,6 +2516,14 @@ export interface ApiClient {
     updateFolder(orgId: string, id: string, patch: { name?: string; parentId?: string | null }): Promise<DriveFolder>;
     /** The folder and its folders go; my files in them to the trash, the rest move up (`kept`). */
     deleteFolder(orgId: string, id: string): Promise<{ trashed: number; kept: number }>;
+    /**
+     * Folders, with all inside them, and files as one zip: asks whether it can be downloaded (400 `drive.zip_too_big`)
+     * and gives the address that does, at most `DRIVE_ZIP_IDS` ids in all.
+     */
+    zip(
+      orgId: string,
+      picked: { files?: string[]; folders?: string[] },
+    ): Promise<{ url: string; name: string; files: number; bytes: number }>;
     trash(orgId: string): Promise<TrashedArtifact[]>;
     /** Back from the trash (409 `artifact.purged` after 30 days). */
     restore(orgId: string, id: string): Promise<ArtifactDetail | undefined>;
@@ -2767,8 +2807,24 @@ export interface ApiClient {
       agentId: string,
       query?: { filter?: AgentEmailFilter; q?: string; cursor?: string },
     ): Promise<AgentEmailPage>;
-    /** 404 `agent_mail.thread_not_found`. */
+    /** 404 `agent_mail.thread_not_found`. Reading it doesn't mark it read. */
     thread(orgId: string, agentId: string, threadId: string): Promise<AgentEmailConversation>;
+    /** Read or unread, for me alone. `asOf`: of the answer it was read in; what came after stays unread. */
+    markRead(orgId: string, agentId: string, threadId: string, read: boolean, asOf?: string): Promise<void>;
+    /** The whole inbox, for me alone. */
+    markAllRead(orgId: string, agentId: string, asOf?: string): Promise<void>;
+    /**
+     * `true`: what came in it goes to Spam, and so does later email from who wrote it. `false` undoes that, and leaves
+     * alone what was held for another reason.
+     */
+    setSpam(orgId: string, agentId: string, threadId: string, spam: boolean): Promise<AgentEmailConversation>;
+    /** The text of an email held as spam, asked for by a person. 410 `agent_mail.held_gone`. */
+    heldText(orgId: string, agentId: string, threadId: string, itemId: string): Promise<{ text: string }>;
+    /**
+     * "Not spam": out of Spam, for the agent to read and answer. One that is out already answers the same. 409 `agent_mail.still_held` (the mail service holds it
+     * all the same), `agent_mail.release_off` (the agent takes no email now); 410 `agent_mail.held_gone`.
+     */
+    release(orgId: string, agentId: string, threadId: string, itemId: string): Promise<AgentEmailConversation>;
     settings(orgId: string, agentId: string): Promise<AgentEmailSettings>;
     /** 422 `agent_mail.rule` (`params.entry`: the one that is neither an address nor a domain); nothing is saved. */
     update(orgId: string, agentId: string, input: AgentEmailInput): Promise<AgentEmailSettings>;

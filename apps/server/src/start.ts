@@ -120,6 +120,7 @@ import {
   setWakeAtRunStart,
   setWorkspaceComputers,
   shareCacheInvalidations,
+  shareCallAgents,
   surfaceRoomFiles,
   surfacesFromConfig,
   vapidKeys,
@@ -127,7 +128,12 @@ import {
   widenDmHowTos,
 } from "@agenteschat/engine";
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
-import { createModelProviders, enableModelFeeds, enableOpenRouterModels } from "@agenteschat/providers";
+import {
+  createModelProviders,
+  embeddingFallbackRefusal,
+  enableModelFeeds,
+  enableOpenRouterModels,
+} from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
@@ -167,6 +173,9 @@ const JOB_DRAIN_MS = 5_000;
 
 /** How long the `agentes` tool calls of computers' tasks still running here get at least to store their answers. */
 const MCP_DRAIN_MS = 5_000;
+
+/** With links handed over (`SHUTDOWN_HANDOVER_MS`), how long a proxy's health check, one a second, gets to see the 503. */
+const PROXY_NOTICE_MS = 2_000;
 
 /** How long error reports still on their way get before the process exits. */
 const EXIT_FLUSH_MS = 2_000;
@@ -504,6 +513,7 @@ async function boot(
   setServerStartedAt();
   // A write in any process (the app, a worker) clears what every process cached of it.
   shareCacheInvalidations(adapters.pubsub);
+  shareCallAgents(adapters.pubsub);
   // OpenRouter's public model list (ADR 0087): read only while a workspace has an OpenRouter key.
   enableOpenRouterModels(fetch);
   // Public model price lists (`MODEL_FEEDS`): a new model runs on the platform key once its prices agree.
@@ -514,7 +524,7 @@ async function boot(
   setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, {
     orgs: agentMail?.ownDomainOrgs ?? [],
     appHost: new URL(config.PUBLIC_URL).hostname,
-    dns: createDomainDns(),
+    dns: createDomainDns(isBlockedAddress),
   });
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.
@@ -584,6 +594,14 @@ async function boot(
     const missing = config.EMBEDDINGS_PROVIDER === "voyage" ? "VOYAGE_API_KEY" : "EMBEDDINGS_URL";
     log.warn("search goes on words alone", {
       because: `EMBEDDINGS_PROVIDER=${config.EMBEDDINGS_PROVIDER} needs ${missing}`,
+    });
+  }
+  if (config.EMBEDDINGS_FALLBACK_URL && !vectors?.fallback) {
+    log.warn("no second embeddings server", {
+      because:
+        (config.EMBEDDINGS_PROVIDER === "openai" &&
+          embeddingFallbackRefusal(config.EMBEDDING_MODEL, config.EMBEDDINGS_FALLBACK_MODEL)) ||
+        "EMBEDDINGS_FALLBACK_URL needs EMBEDDINGS_PROVIDER=openai and EMBEDDINGS_URL",
     });
   }
   // Off the boot path, in the process that does the database's sweeps (`BootTask`).
@@ -738,7 +756,9 @@ async function boot(
     siteIcons,
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
-    agentMail: Boolean(adapters.agentMail),
+    ...(adapters.agentMail && {
+      agentMail: { webhookUrl: `${config.PUBLIC_URL.replace(/\/$/, "")}/api/webhooks/agent-mail` },
+    }),
     connectors: engine.connectorDeps,
     wikiGitSync: {
       db: database.db,
@@ -979,7 +999,10 @@ async function boot(
     setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.
-    if (config.SHUTDOWN_DELAY_MS > 0) await Bun.sleep(config.SHUTDOWN_DELAY_MS);
+    const handOverMs = worker ? 0 : config.SHUTDOWN_HANDOVER_MS;
+    const delayMs = Math.max(config.SHUTDOWN_DELAY_MS, handOverMs > 0 ? PROXY_NOTICE_MS : 0);
+    engine.machineHub.askNoMoreLinks();
+    if (delayMs > 0) await Bun.sleep(delayMs);
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
@@ -988,20 +1011,28 @@ async function boot(
     processHealth.stop();
     void server?.stop();
     void operator?.stop();
+    // One by one, so no computer is away for more than its own dial. The runs go on meanwhile, so this comes out of
+    // their time to finish below.
+    const handingFrom = Date.now();
+    if (handOverMs > 0) await engine.machineHub.handOverLinks(handOverMs);
+    const handedMs = Date.now() - handingFrom;
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
     await engine.machineHub.stop();
     engine.streams.stop();
     // People's live files open again on the next instance; what their apps sent that isn't stored yet goes again from
     // their state vectors there. The documents stay here for the agents' tools in the runs still finishing.
     liveSockets.stop();
+    // Another process has the computers and serves people now; its pub/sub brings them the runs finishing here.
+    if (handOverMs > 0) realtime.closeForRestart();
     // Runs in progress get up to 20 s to finish (`SHUTDOWN_RUN_DRAIN_MS`); the rest are checkpointed and resume on the next instance. The other
     // jobs running here get as long, 5 s at least, then go back to the queue, due at once, instead of waiting out
     // their lease. A task's call cut by the stop is sent again to the next instance, which answers it from what is
-    // stored: the calls still running here get as long too, 5 s at least, to store their answers. All at once, so the
-    // whole stop fits the container's stop grace (40 s in docker-compose.yml).
-    const runs = drainLocalRuns(
-      config.SHUTDOWN_RUN_DRAIN_MS ?? (config.INSTALL_MODE === "desktop" ? DESKTOP_RUN_DRAIN_MS : RUN_DRAIN_MS),
-    );
+    // stored: the calls still running here get as long too, 5 s at least, to store their answers. The runs that just let
+    // go get up to 2 s more for their jobs to be written back (`HAND_BACK_MS`). All at once, so the whole stop fits the
+    // container's stop grace (40 s in docker-compose.yml).
+    const drainMs =
+      config.SHUTDOWN_RUN_DRAIN_MS ?? (config.INSTALL_MODE === "desktop" ? DESKTOP_RUN_DRAIN_MS : RUN_DRAIN_MS);
+    const runs = drainLocalRuns(Math.max(0, drainMs - handedMs));
     const [interrupted, handed] = await Promise.all([
       runs,
       workers.drain(Promise.all([runs, Bun.sleep(JOB_DRAIN_MS)])).catch((error: unknown) => {

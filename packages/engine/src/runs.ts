@@ -4,11 +4,12 @@ import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
 import { wakeLineOfRun } from "./approval-order";
-import { emptyAnswer } from "./brains/failure-causes";
+import { contextFull, emptyAnswer } from "./brains/failure-causes";
 import { BRAIN_NAMES, type ComputerBrainKind, planName, SYSTEM_REFUSED } from "./brains/types";
 import { kickSignInLine } from "./computer-queue";
 import { UNREADABLE_KEY } from "./errors";
 import { cutText, pgSafeJson } from "./format";
+import { queueTaskWorkEnded } from "./issue-work";
 import { recordRunFinished } from "./operator-events";
 import { runState } from "./run-state";
 import { markSetupUsed } from "./setup-checklist";
@@ -118,6 +119,10 @@ const COMPUTER_AWAY: ReadonlySet<string> = new Set([
   "lent_stalled",
   "no_internet",
 ]);
+
+/** A run parked on its computer waits for the computer itself (away, dropped, full), not for its AI to work there. */
+export const waitsForComputer = (code: string | null | undefined) =>
+  !code || code === "busy" || code === "machine_dropped" || COMPUTER_AWAY.has(code);
 
 /** A model its plan refuses for good (`refusalScope`): no reset ends it. */
 const NEVER_RESETS: ReadonlySet<string> = new Set(["region", "off", "inactive"]);
@@ -358,11 +363,33 @@ export function cliWords(failure: CliFailure): string {
   return "brain" in of ? of.words || (of.ended ?? "") : (of.provider.said ?? "");
 }
 
+/** "Codex used a tool of its own (tool_call: view_image), so…": what a guard's stop (`tools_not_locked`) names. */
+const STOPPED_FOR = /\btools?(?: of its own)?(?: here)? \((.*)\)(?:, so the turn stopped|\s*$)/s;
+
+/**
+ * The tools a guard's stop names, for the line a person reads: at most three, each cut to what a tool's name is made
+ * of (the model writes it). Empty when the runner's words name none: an older runner's bare `tool_call` is an item's
+ * type, not a tool.
+ */
+export function stoppedForTools(message: string): string {
+  const names = (STOPPED_FOR.exec(message)?.[1] ?? "").split(", ").map((said) =>
+    said
+      .replace(/^(?:\w+: |MCP )/, "")
+      .replace(/[^\w.:/-]+/g, "")
+      .slice(0, 64),
+  );
+  return names
+    .filter((n) => n && n !== "tool_call" && n !== "unknown")
+    .slice(0, 3)
+    .join(", ");
+}
+
 /**
  * A CLI's failure as its run stores it (`runErrorDetail` reads it back): the provider's as a key's
  * (`provider_error: cause@Claude: …`, `gave_up: …` after the outage's waits), else `cli_failed: Claude Code: what it
  * said`, `cli_sandbox: Grok Build` when its sandbox didn't start, `cli_empty: Codex` when it ended its turn with nothing
- * in it, or `cli_closed: Claude Code: exit 1` when it ended without a word. Null for any other code.
+ * in it, `cli_full: Claude Code` when its session couldn't hold the work, or `cli_closed: Claude Code: exit 1` when it
+ * ended without a word. Null for any other code.
  */
 export function cliFailureText(
   failure: CliFailure,
@@ -379,6 +406,7 @@ export function cliFailureText(
   }
   if (SANDBOX_FAILED.test(failure.message)) return `cli_sandbox: ${of.brain}`;
   // It ended its turn with nothing in it: a CLI that answers nothing says why nowhere, so the line says what to do.
+  if (contextFull(failure.message)) return `cli_full: ${of.brain}`;
   if (emptyAnswer({ message: failure.message, cause: failure.provider?.cause })) return `cli_empty: ${of.brain}`;
   if (of.words) return `cli_failed: ${of.brain}: ${of.words}`;
   return of.ended ? `cli_closed: ${of.brain}: ${of.ended}` : `cli_failed: ${of.brain}`;
@@ -399,7 +427,7 @@ export function brainFailureText(failure: CliFailure, kind: ComputerBrainKind): 
 }
 
 /** `cli_failed: Claude Code: what it said` (`cliFailureText`); `cli_closed` when it ended without a word. */
-const CLI_FAILURE = /^cli_(failed|closed|sandbox|system|empty): ([^:]+?)(?:: ([\s\S]*))?$/;
+const CLI_FAILURE = /^cli_(failed|closed|sandbox|system|empty|full): ([^:]+?)(?:: ([\s\S]*))?$/;
 
 /** A run that stopped on an error of ours that kept repeating (`gave up` in the executor): its stored text's start. */
 export const OUR_ERROR = "Stopped after an error";
@@ -641,6 +669,7 @@ export const SYSTEM_STOP_REASONS = [
   "routine_waiting_plan",
   "routine_waiting_budget",
   "routine_waiting_computer",
+  "routine_waiting_ai",
   "routine_stalled",
   "routine_stale",
   "routine_waiting_plan_late",
@@ -810,9 +839,12 @@ export async function transitionRun(
         );
     }
     // Failed or stopped, its requests no longer hold the agent's later actions on their cards (ADR 0182). A run that
-    // ends done settled its own on resuming (and woke the line there): no query on every reply.
+    // ends done settled its own on resuming (and woke the line there): no query for them on every reply.
     if (to !== "done") await wakeLineOfRun(db, row.id);
-    else await markSetupUsed(db, row.orgId, row.agentId);
+    else {
+      await markSetupUsed(db, row.orgId, row.agentId);
+      await queueTaskWorkEnded(db, row);
+    }
   }
   return row ?? null;
 }

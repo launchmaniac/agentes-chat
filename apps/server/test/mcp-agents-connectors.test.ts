@@ -63,6 +63,7 @@ beforeEach(async () => {
     toolSources: [tickets],
     mcpConnect,
     resolveHost: async () => ["93.184.216.34"],
+    env: { CONNECTOR_GITHUB_CLIENT_ID: "gh-id", CONNECTOR_GITHUB_CLIENT_SECRET: "gh-secret" },
     reply: (req) => {
       const said = JSON.stringify(req.messages);
       if (JSON.stringify(req.messages.at(-1)?.content).includes("closed")) return { chunks: ["Closed."] };
@@ -95,8 +96,8 @@ describe("tools/list", () => {
     const raw = await res.text();
     const names = (JSON.parse(raw) as { result: { tools: { name: string }[] } }).result.tools.map((x) => x.name);
     for (const name of AREA_TOOL_NAMES) expect(names).toContain(name);
-    // The whole list with every area tool of ADR 0119 addenda of 2026-12-08: the ceiling is mcp.test.ts's 60,831.
-    expect(raw.length).toBeLessThan(60_831);
+    // The whole list with every area tool of ADR 0119 addenda of 2026-12-08: the ceiling is mcp.test.ts's 60,897.
+    expect(raw.length).toBeLessThan(60_897);
     const reader = await connectApp(t, b, orgId, { access: "read", name: "Reader" });
     const read = (
       (await (await mcp(t, reader.access, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as {
@@ -296,7 +297,12 @@ describe("connectors", () => {
       idempotency_key: "desk-1",
     });
     expect(connected.isError).toBeFalsy();
-    const out = data(connected) as { status: string; server: { id: string }; agents: string[] };
+    const out = data(connected) as {
+      status: string;
+      server: { id: string };
+      agents: string[];
+      agents_with_access: number;
+    };
     expect(out.status).toBe("connected");
     const serverId = out.server.id;
     const levels = async (handle: string) => {
@@ -317,7 +323,7 @@ describe("connectors", () => {
         idempotency_key: "desk-1",
       }),
     );
-    expect(again).toEqual({ id: serverId, repeated: true });
+    expect(again).toEqual({ id: serverId, agents_with_access: out.agents_with_access, repeated: true });
 
     const listed = await call("read_connectors", { what: "custom_servers" });
     expect(JSON.stringify(listed)).not.toContain(BEARER);
@@ -390,6 +396,36 @@ describe("connectors", () => {
     await level("none");
     expect(await scopes()).toEqual([]);
     expect(await dev()).toBe("none");
+  });
+
+  test("agents named on a team connection don't narrow it: the answer counts who has it, a sign-in says they wait", async () => {
+    const { call } = await setup();
+    await call("create_agent", { name: "Helper", idempotency_key: "helper" });
+    const everyone = (await t.db.select().from(schema.agents)).filter((a) => !a.deletedAt && !a.archivedAt).length;
+    expect(everyone).toBeGreaterThan(1);
+    const byAddress = data(
+      await call("connect", {
+        action: "custom_mcp",
+        url: "https://mcp.example.com/mcp",
+        api_key: BEARER,
+        agents: ["@helper"],
+        idempotency_key: "team-1",
+      }),
+    ) as { agents: string[]; agents_with_access: number };
+    expect(byAddress.agents).toHaveLength(1);
+    expect(byAddress.agents_with_access).toBe(everyone);
+    const byKey = await call("connect", {
+      action: "api_key",
+      connector: "sentry",
+      api_key: "example-key",
+      agents: ["@helper"],
+      idempotency_key: "team-2",
+    });
+    expect(data(byKey)).toMatchObject({ agents_with_access: everyone });
+    const signIn = (agents?: string[]) =>
+      call("connect", { action: "oauth_start", connector: "github", ...(agents ? { agents } : {}) });
+    expect(data(await signIn(["@helper"]))).toMatchObject({ agents: [], note: expect.stringContaining("not applied") });
+    expect(data(await signIn())).not.toHaveProperty("note");
   });
 
   test("a create without its idempotency key is refused; disconnect needs confirm", async () => {
@@ -503,6 +539,33 @@ describe("approvals", () => {
     const changed = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "apps.updated"));
     expect(changed.length).toBeGreaterThan(0);
     expect(JSON.stringify(changed)).not.toContain(WHY);
+  });
+
+  test("one that has to be read first is refused through an app, with where to decide it", async () => {
+    const { ask, call } = await helpDesk();
+    const [first] = await ask("@dev close 1");
+    expect(first).toMatchObject({ read_first: false });
+    await t.db
+      .update(schema.approvals)
+      .set({ origin: { kind: "unattended", stranger: true, inside: true }, detail: "A long email. ".repeat(500) });
+    const pending = data(await call("read_approvals", {})) as { approvals: unknown[] };
+    // Why it asks is told however long what it would send is.
+    expect(pending.approvals).toMatchObject([
+      { id: first?.id, read_first: true, untrusted_text: expect.stringContaining(WHY) },
+    ]);
+    for (const action of [
+      { action: "approve", approval_ids: [first?.id] },
+      { action: "approve_for_good", approval_id: first?.id },
+    ]) {
+      const refused = await call("approvals", action);
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused)).toContain("Open this request in agentes.chat and read all of it to approve it");
+    }
+    const other = (await ask("@dev close 2")).find((a) => a.id !== first?.id);
+    const both = data(await call("approvals", { action: "approve", approval_ids: [first?.id, other?.id] }));
+    expect(both).toMatchObject({ approvals: [{ id: other?.id }], skipped: [first?.id] });
+    expect(both).toMatchObject({ skipped_note: expect.stringContaining("approved only in agentes.chat") });
+    expect((await call("approvals", { action: "refuse", approval_ids: [first?.id] })).isError).toBeFalsy();
   });
 
   test("approve_for_good makes a rule the next call runs by; remove_rule takes it away", async () => {

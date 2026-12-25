@@ -39,7 +39,7 @@ import { reportError } from "@/lib/error-reports";
 import { i18n } from "@/providers/i18n";
 import { stopPlayback } from "../voice/playback";
 import type { CallsApi } from "./api";
-import { startCallService, stopCallService } from "./call-service";
+import { onCallHangUp, startCallService, stopCallService } from "./call-service";
 import {
   activityDue,
   agentsBusy,
@@ -203,8 +203,21 @@ const subscribe = (l: () => void) => {
 
 export const callNow = () => current;
 
+/** Runs `then` once, as this phone is no longer in that call. */
+export function onCallOver(callId: string, then: () => void) {
+  const off = subscribe(() => {
+    if (current?.callId === callId && current.status !== "ended") return;
+    off();
+    then();
+  });
+}
+
 /** The call this phone is in, or null. */
 export const useCallSession = () => useSyncExternalStore(subscribe, callNow, callNow);
+
+const inCallNow = () => current !== null && current.status !== "ended";
+/** Whether this phone is in a call: its reader isn't drawn again with each change of the call. */
+export const useInCall = () => useSyncExternalStore(subscribe, inCallNow, inCallNow);
 
 /** This person spoke or tapped: the quiet clock starts again, and the server hears it at most every 30 s. */
 export function markActive() {
@@ -244,6 +257,33 @@ function onData(topic: string, from: string, text: string) {
   if (next !== was) set({ faces: { ...current.faces, [from]: next } });
 }
 
+/** The call's ongoing notification was asked for: never before the person answered whether the microphone is allowed. */
+let ongoing = false;
+/** Its title and clock, as `OngoingCallNotice` last said them. */
+let shown = { place: "", since: 0 };
+
+/** The call's ongoing notification as the call is now. */
+function showOngoing() {
+  if (!ongoing || !current || current.status === "ended") return;
+  const text = i18n.t("mobile.phoneCall.ongoing");
+  startCallService({
+    callId: current.callId,
+    text,
+    // Android throws at a call with no name.
+    place: shown.place || text,
+    since: shown.since,
+    mic: !current.micBlocked,
+    camera: current.camera,
+  });
+}
+
+/** Where the call is, in words, and where its clock counts from (0: no clock yet), for its ongoing notification. */
+export function noteOngoing(place: string, since: number) {
+  if (shown.place === place && shown.since === since) return;
+  shown = { place, since };
+  showOngoing();
+}
+
 async function endNotice(reason: CallEnd) {
   // Ended by the quiet while the app is away: the person learns it from a notification, not from a silent phone.
   if (reason !== "idle" || AppState.currentState === "active") return;
@@ -279,6 +319,8 @@ export async function joinCall(input: {
   guest?: boolean | undefined;
   /** The workspace's realtime connection: the call's media list and room events come over it. */
   realtime?: CallRealtime | null;
+  /** The microphone is allowed already: with the app itself not on screen Android never answers whether it is. */
+  micAllowed?: boolean;
 }) {
   if (current?.callId === input.callId && current.status !== "ended") return;
   if (current) {
@@ -289,6 +331,7 @@ export async function joinCall(input: {
   api = input.calls;
   lastPosted = null;
   connecting = null;
+  shown = { place: "", since: 0 };
   const now = Date.now();
   current = {
     orgId: input.orgId,
@@ -326,13 +369,16 @@ export async function joinCall(input: {
   });
   // Left (or another call joined) while this one waited: it must not take the room or the audio session back.
   const stale = () => current?.callId !== callId || current.status === "ended";
-  const mic = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
+  const mic = input.micAllowed
+    ? { granted: true }
+    : await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
   if (stale()) return;
   if (!mic.granted) set({ micBlocked: true, mic: false });
   callAudio(stopPlayback);
   // Before it connects: Android refuses a microphone service started from the background, and the person may lock the
   // phone meanwhile.
-  startCallService(i18n.t("mobile.phoneCall.ongoing"), mic.granted, false);
+  ongoing = true;
+  showOngoing();
   try {
     const joined = await connectMedia(input.join, mic.granted);
     if (stale()) {
@@ -590,6 +636,7 @@ async function letGo(was: CallSession, reason: CallEnd) {
   attempt?.stop();
   await attempt?.done;
   await r?.disconnect().catch(() => undefined);
+  ongoing = false;
   stopCallService();
   await endCallAudio();
   if (calls && endTellsServer(reason)) {
@@ -605,6 +652,10 @@ async function letGo(was: CallSession, reason: CallEnd) {
   }
   await endNotice(reason);
 }
+
+onCallHangUp((callId) => {
+  if (current?.callId === callId) void leaveCall("left");
+});
 
 /** The ended call's state goes, once its screen said so. */
 export function forgetCall() {
@@ -641,7 +692,7 @@ export async function setCamera(on: boolean) {
   if (!room) return true;
   await room.setCamera(on).catch(() => set({ camera: !on }));
   // The ongoing notification's types follow what the call uses: Android lets a camera run in the background only so.
-  startCallService(i18n.t("mobile.phoneCall.ongoing"), !current.micBlocked, current.camera);
+  showOngoing();
   return true;
 }
 

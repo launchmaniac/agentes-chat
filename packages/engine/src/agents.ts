@@ -114,13 +114,17 @@ export function freeHandle(base: string, taken: Set<string>) {
   }
 }
 
+/** Said beside a taken handle: who holds it may be nowhere in sight. */
+export const HANDLES_KEPT = "archived and renamed agents keep their old handle";
+
 /** "@ada is taken", with the first free one (`ada-2`) for the apps to offer. */
 const handleTaken = (handle: string, taken: Set<string>) => {
   const suggestion = freeHandle(handle, taken);
-  return new ConflictError(`@${handle} is already taken. How about @${suggestion}?`, "agent.handle_taken", {
-    handle,
-    suggestion,
-  });
+  return new ConflictError(
+    `@${handle} is already taken (${HANDLES_KEPT}). How about @${suggestion}?`,
+    "agent.handle_taken",
+    { handle, suggestion },
+  );
 };
 
 export interface AgentInput {
@@ -1009,7 +1013,7 @@ export async function archiveAgent(
     // It leaves every task left (ADR 0188): an archived agent answers no task's conversation and starts no work.
     const dropped = await handover.dropFromTasks(tx, orgId, agentId);
     // What it asked and nobody decided never runs.
-    const canceled = await cancelAgentApprovals(tx, orgId, agentId, actorId);
+    const canceled = await cancelAgentApprovals(tx, orgId, { agentId }, actorId);
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: actorId },

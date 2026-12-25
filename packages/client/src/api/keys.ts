@@ -19,6 +19,7 @@ export const keys = {
   phoneSignIn: ["phone-sign-in"] as const,
   /** My outside chat surface links (ADR 0187): per account, not per workspace. */
   surfaceLinks: ["surface-links"] as const,
+  meetingGoogle: ["meeting-google"] as const,
   /** The server's Web Push key (ADR 0071); `null` = Web Push off on this server. */
   webPushKey: ["push", "web-key"] as const,
   models: ["models"] as const,
@@ -27,6 +28,9 @@ export const keys = {
   org: (orgId: string) => ["org", orgId] as const,
   conversationCoding: (orgId: string, channelId: string) => ["org", orgId, "conversation-coding", channelId] as const,
   codingTask: (orgId: string, id: string) => ["org", orgId, "coding-task", id] as const,
+  codingActivity: (orgId: string, id: string) => ["org", orgId, "coding-activity", id] as const,
+  codingFiles: (orgId: string, id: string) => ["org", orgId, "coding-files", id] as const,
+  codingSessions: (orgId: string) => ["org", orgId, "coding-sessions"] as const,
   /** The workspace's first-screen read (`GET …/boot`, ADR 0268): when it last landed; it writes each list's own key. */
   boot: (orgId: string) => ["org", orgId, "boot"] as const,
   members: (orgId: string) => ["org", orgId, "members"] as const,
@@ -300,6 +304,8 @@ export const keys = {
   agentsEmail: (orgId: string) => ["org", orgId, "email", "agent"] as const,
   /** One agent's (prefix). */
   agentEmail: (orgId: string, agentId: string) => ["org", orgId, "email", "agent", agentId] as const,
+  /** Every view of one agent's list (prefix). */
+  agentEmailLists: (orgId: string, agentId: string) => ["org", orgId, "email", "agent", agentId, "list"] as const,
   agentEmailList: (orgId: string, agentId: string, filter: AgentEmailFilter, q: string) =>
     ["org", orgId, "email", "agent", agentId, "list", filter, q] as const,
   agentEmailThread: (orgId: string, agentId: string, threadId: string) =>

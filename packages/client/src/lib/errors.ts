@@ -100,8 +100,6 @@ const KNOWN = {
   "meeting.voice_capped": "errors.meeting.voiceCapped",
   "meeting.link_gone": "errors.meeting.linkGone",
   "meeting.not_sender": "errors.meeting.notSender",
-  "meeting.ask_long": "callMeeting.askLong",
-  "meeting.ask_gone": "errors.said.changed",
   "meeting.not_found": "errors.said.gone",
   "meeting.ended": "errors.said.changed",
   "meeting.invite_changed": "errors.said.changed",
@@ -192,6 +190,7 @@ const KNOWN = {
   "artifact.sharing_too_many": "errors.artifact.sharingTooMany",
   "artifact.not_in_drive": "errors.artifact.notInDrive",
   "drive.folder_into_itself": "errors.drive.folderIntoItself",
+  "drive.zip_too_big": "errors.drive.zipTooBig",
   "drive.link_changed": "publicLink.review",
   "drive.link_unavailable": "publicLink.unavailable",
   "agent_package.changed": "agentPackage.changed",
@@ -755,7 +754,10 @@ const KNOWN = {
   // Agents' own email (ADR 0333): its settings opened after the server turned it off, and an entry of "who may write".
   "agent_mail.off": "errors.said.offHere",
   "agent_mail.rule": "errors.said.validEmail",
-  "agent_mail.thread_not_found": "errors.said.gone",
+  "agent_mail.thread_not_found": "chat.consultPanel.missing",
+  "agent_mail.still_held": "errors.agentEmail.stillHeld",
+  "agent_mail.release_off": "errors.agentEmail.releaseOff",
+  "agent_mail.held_gone": "errors.agentEmail.heldGone",
   // The workspace's own domain for its agents' email (ADR 0333).
   "agent_mail.no_domain": "errors.said.gone",
   "agent_mail.domain_invalid": "errors.emailDomain.invalid",
@@ -825,6 +827,7 @@ const KNOWN = {
   "maestri.failed": "coding.maestriFailed",
   "url.not_found": "errors.said.hostNotFound",
   "database.too_long": "errors.said.tooLong",
+  "device.description_too_long": "errors.said.tooLong",
   "right_hand_approvals.guidance": "errors.said.tooLong",
   "status.too_long": "errors.said.tooLong",
   "wiki.body_too_long": "errors.said.tooLong",
@@ -915,6 +918,7 @@ const KNOWN = {
   "github_app.misconfigured": "githubApp.misconfigured",
   "github_link.other_user": "githubApp.linkOtherUser",
   "github_link.undo_gone": "githubApp.undo.goneLead",
+  "meeting_google.taken": "meetingGoogle.taken",
   "github_app.callback_missing": "githubApp.callback.missing",
   "sign_in.last": "signIns.last",
   github_app_env: "githubApp.server.line.env",
@@ -1505,6 +1509,7 @@ const OAUTH_RETURNS = {
   requested: "githubApp.requested",
   other_user: "githubApp.linkOtherUser",
   "github_link.other_user": "githubApp.linkOtherUser",
+  "meeting_google.taken": "meetingGoogle.taken",
   callback: "githubApp.callback.missing",
   // Better Auth's own codes, back from linking a provider in Sua conta.
   account_already_linked_to_different_user: "githubApp.linkOtherUser",
@@ -1528,7 +1533,10 @@ export const oauthReturnText = (t: TFunction, code: string, params?: Record<stri
   return t("oauthReturn.failed");
 };
 
-/** A key the provider refused on its test call, as a dialog says it: why, its words, and the page that fixes it. */
+/**
+ * A key the provider refused on its test call, as a dialog says it: why, the provider's words where ours don't name the
+ * cause, and the page that fixes it.
+ */
 export function keyRefusal(t: TFunction, error: unknown): { text: string; href: string; site: string } | null {
   if (!(error instanceof ApiError) || !KEY_REFUSALS.has(error.code ?? "")) return null;
   const { provider = "", said = "" } = (error.params ?? {}) as { provider?: string; said?: string };
@@ -1536,7 +1544,10 @@ export function keyRefusal(t: TFunction, error: unknown): { text: string; href: 
   const site = (error.code === "provider_key_no_credit" ? maker?.credit : undefined) ?? maker?.site;
   const why = errorText(t, error);
   return {
-    text: said ? `${endSentence(why)} ${t("settings.keySaid", { provider, said })}` : why,
+    text:
+      said && error.code !== "provider_key_no_credit"
+        ? `${endSentence(why)} ${t("settings.keySaid", { provider, said })}`
+        : why,
     href: site ? `https://${site}` : "",
     site: site?.split("/")[0] ?? "",
   };
