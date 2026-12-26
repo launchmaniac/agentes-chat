@@ -60,6 +60,7 @@ import {
   AUTO_UPDATE_PREF,
   autoUpdateOn,
   DROPPED_WAIT_MS,
+  installRefused,
   quietMoment,
   TRY_EVERY_MS,
   tryDue,
@@ -129,6 +130,8 @@ export function Popover() {
   const [list, setList] = useState<ServerList>({ current: null, servers: [] });
   const [counts, setCounts] = useState<BadgeCounts>({ waiting: 0, unread: 0 });
   const local = useLocalServer();
+  // It joined a workspace, and its runner can't start to say so. The server here's own row says it too.
+  const tooOldHere = local.oldProcessor && snap.homes.length > 0 && !local.run;
   const localRuns = useRef(false);
   localRuns.current = local.run;
   const current = list.current;
@@ -279,6 +282,7 @@ export function Popover() {
   // is downloaded in a quiet moment, and installed if it still is one: a job may have begun meanwhile.
   const updating = useRef(false);
   const newer = update.state.available ? update.state.latest?.version : undefined;
+  const byHand = installRefused(readPref(UPDATE_TRY_PREF, null), newer);
   useEffect(() => {
     if (!newer) return;
     const quiet = async () => {
@@ -290,7 +294,8 @@ export function Popover() {
         moment.busy || store.getSnapshot().homes.some((h) => h.jobs.length > 0 || (h.running && h.status?.live));
       return quietMoment({ ...moment, busy }, new Date());
     };
-    const wait = (ms: number) => writePref(UPDATE_TRY_PREF, { version: newer, next: Date.now() + ms });
+    const wait = (ms: number, installed = false) =>
+      writePref(UPDATE_TRY_PREF, { version: newer, next: Date.now() + ms, installed });
     const tryInstall = async () => {
       if (updating.current || !tryDue(readPref(UPDATE_TRY_PREF, null), newer, Date.now())) return;
       updating.current = true;
@@ -299,7 +304,7 @@ export function Popover() {
         wait(TRY_EVERY_MS);
         if (!(await host.fetchUpdate())) return;
         const still = await quiet().catch(() => false);
-        if (!still) wait(DROPPED_WAIT_MS);
+        wait(still ? TRY_EVERY_MS : DROPPED_WAIT_MS, still);
         await host.finishUpdate(still);
       } catch {
         // The next try.
@@ -634,7 +639,7 @@ export function Popover() {
   // It counts every note below with something for the person to do, so it never says All set over one of them (an
   // update the app needs is an essential already).
   const fallen = bannerEssential(essentials.list);
-  const notes = [refused, tooOld, hereNeeds, back, outdated && !update.state.required, incompatible].filter(
+  const notes = [refused, tooOld, hereNeeds, back, outdated && !update.state.required, tooOldHere, incompatible].filter(
     Boolean,
   ).length;
   const head = busyHere ? (
@@ -785,6 +790,11 @@ export function Popover() {
                 {t(tooOld === "app-too-old" ? "desktop.tray.appTooOldLine" : "desktop.tray.serverTooOldLine")}
               </Banner>
             )}
+            {tooOldHere && (
+              <Banner icon="alert" tone="warn" title={t("desktop.oldProcessor.title")}>
+                {t("desktop.oldProcessor.agents")}
+              </Banner>
+            )}
             {incompatible && (
               <Banner icon="alert" tone="warn" title={t("desktop.tray.incompatibleTitle")}>
                 {t("desktop.tray.incompatibleBody")}
@@ -880,13 +890,16 @@ export function Popover() {
             {!update.state.required && update.state.available && update.state.latest && (
               <Banner
                 icon="download"
+                tone={byHand ? "warn" : undefined}
                 title={t("desktop.tray.updateTitle", { version: update.state.latest.version })}
                 actions={
                   <Button size="sm" onClick={() => openPrefs("updates")}>
                     {t("desktop.tray.updateSee")}
                   </Button>
                 }
-              />
+              >
+                {byHand ? t("desktop.prefs.updates.installFailed") : undefined}
+              </Banner>
             )}
           </div>
 

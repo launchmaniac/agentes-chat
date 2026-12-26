@@ -32,6 +32,7 @@ import {
 } from "@agenteschat/client/lib/call-idle";
 import {
   dropShown,
+  RECONNECT_LIMIT_MS,
   type Rejoiner,
   rejoinIsOver,
   startReconnectSounds,
@@ -417,11 +418,21 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   const leave = useCallback(
     (reason: "left" | "idle" = "left") => {
       // The call's own workspace: the person may have switched to another one since it started.
-      const { callId, orgId: callOrg } = store.get();
-      if (callId && !seatElsewhere.current) void api.calls.leave(callOrg ?? orgId, callId).catch(() => {});
+      const { callId, orgId: callOrg, status } = store.get();
+      if (callId && !seatElsewhere.current) {
+        const tell = () => api.calls.leave(callOrg ?? orgId, callId);
+        // Past Couldn't reconnect this device has no seat left: one still held is my other device's, and stays with it.
+        const elsewhere =
+          status === "lost" &&
+          api.calls.get(callOrg ?? orgId, callId).then(
+            (call) => seatHeld(call, me),
+            () => false,
+          );
+        void (elsewhere ? elsewhere.then((held) => (held ? undefined : tell())) : tell()).catch(() => {});
+      }
       finish(reason);
     },
-    [api, finish, orgId, store],
+    [api, finish, me, orgId, store],
   );
 
   const start = useCallback(
@@ -592,6 +603,9 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       );
     } else if (status === "lost") {
       rejoin(now.droppedAt ?? Date.now());
+    } else if (status === "away") {
+      // Past the limit already: it gives up at once, and the person is asked.
+      rejoin(Date.now() - RECONNECT_LIMIT_MS);
     } else if (now.callId) {
       // Core deletes the room when the call ends: asked first, a normal end never shows as a drop. A room gone while
       // the call is live (the media server restarted) is rejoined.
@@ -634,6 +648,15 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       window.removeEventListener("online", goOnline);
     };
   }, [callId]);
+
+  // The media can go on retrying for ever, with the microphone open: past the limit the rejoin takes over and gives up.
+  const droppedAt = useCallSnapshot(store, (s) => (s.status === "reconnecting" ? s.droppedAt : null));
+  useEffect(() => {
+    if (droppedAt === null) return;
+    const left = droppedAt + RECONNECT_LIMIT_MS - Date.now();
+    const timer = setTimeout(() => !rejoiner.current && rejoin(droppedAt), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [droppedAt, rejoin]);
 
   // Holds the tab on its version while in a call: an update's reload would drop it.
   useEffect(() => (callId ? holdReload() : undefined), [callId]);

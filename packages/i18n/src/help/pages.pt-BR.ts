@@ -387,7 +387,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "export",
         heading: "Exportar um workspace",
         blocks: [
-          "**Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Exportar** baixa um arquivo .json, para levar os agentes a outro workspace ou guardar uma cópia. Vai no arquivo:",
+          "**Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Exportar** baixa um arquivo .zip, para levar os agentes a outro workspace ou guardar uma cópia. Vai no arquivo:",
           {
             list: [
               "Agentes, com setor, instruções, modelo e aparência",
@@ -395,6 +395,8 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "Canais públicos, com os agentes de cada um",
               "Rotinas agendadas (chegam ativas do outro lado)",
               "A memória verificada e sem disputa, da equipe e dos canais públicos, até 5.000 itens",
+              "Páginas da wiki, em Markdown, nas suas pastas",
+              "Os arquivos do Drive, nas suas pastas",
             ],
           },
           "Nunca vai:",
@@ -404,10 +406,11 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "Conectores e logins",
               "Computadores",
               "Conversas, mensagens e canais privados",
+              "Páginas da wiki e arquivos que só algumas pessoas veem, como os de canais privados e mensagens diretas",
               "Uso, custos e histórico de ações",
             ],
           },
-          "Para usar o arquivo, abra **Configurações\u00a0›\u00a0Importar e exportar** no outro workspace e solte o .json.",
+          "Para usar o arquivo, abra **Configurações\u00a0›\u00a0Importar e exportar** no outro workspace e solte o .zip. Isso traz tudo, menos a wiki e os arquivos, que ficam no .zip. O arquivo do app do celular é um .json, sem a wiki e sem os arquivos.",
         ],
       },
     ],
@@ -1071,7 +1074,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "agents",
         heading: "Agentes",
         blocks: [
-          "**Criar agente**, na barra lateral, cria um agente novo, ou você pode [trazer agentes de outro app](/help/import). Cada agente tem sua página, aberta pelo nome dele: as instruções, a IA com que pensa, quem pode falar com ele e quem pode editá-lo, os apps, o computador, o orçamento e a memória.",
+          "**Criar agente**, na barra lateral, cria um agente novo, ou você pode [trazer agentes de outro app](/help/import). Cada agente tem sua página, aberta pelo nome dele: as instruções, a IA com que pensa, quem pode falar com ele e quem pode editá-lo, os apps, o computador, o orçamento e a memória. Um agente novo atende só você até você compartilhar ele ali.",
           "Um agente usa só o que o acesso dele permite (**Configurações\u00a0›\u00a0Agentes e acesso**) e, num [computador](/help/computers), só o que a pessoa nesse computador permite.",
         ],
       },
@@ -1108,7 +1111,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "**Configurações\u00a0›\u00a0Membros**: Quem está no workspace.",
               "**Configurações\u00a0›\u00a0Convites**: Quem pode entrar e o que recebe.",
               "**Configurações\u00a0›\u00a0Cargos**: Cada cargo soma permissões, canais e agentes.",
-              "**Configurações\u00a0›\u00a0Cofre**: Senhas, chaves e contatos dos agentes. Senhas eles nunca veem.",
+              "**Configurações\u00a0›\u00a0Cofre**: Senhas, chaves, certificados e contatos dos agentes. Senhas eles nunca veem.",
               "**Configurações\u00a0›\u00a0Agentes e acesso**: O que cada agente pode usar: um nível por conector.",
               "**Configurações\u00a0›\u00a0Aplicativos**: Serviços e servidores MCP, conectados para a equipe ou só para você.",
               "**Configurações\u00a0›\u00a0Skills**: Instruções em Markdown que os agentes abrem quando precisam.",
@@ -1164,7 +1167,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           "Só um dono pode apagar um workspace: **Configurações\u00a0›\u00a0Geral**, em **Recomeçar ou apagar**. Ele pede o nome do workspace e uma prova de que é você, como um código enviado para o seu e-mail.",
           "A partir daí todos só podem ler, e os agentes e as rotinas param. 7 dias depois ele é apagado de vez: as conversas, os arquivos, os agentes e a memória deles, com os apps e as caixas de e-mail desconectados. Arquivos no seu próprio armazenamento ficam lá. Se ele tem um plano do agentes.chat, o plano para de renovar e nada é reembolsado.",
-          "Até esse dia, qualquer dono pode trazê-lo de volta com **Restaurar workspace**, no topo do app. Depois, não dá para desfazer. Para guardar os agentes, [exporte o workspace](/help/import#export) antes. O arquivo não tem conversas nem arquivos.",
+          "Até esse dia, qualquer dono pode trazê-lo de volta com **Restaurar workspace**, no topo do app. Depois, não dá para desfazer. Para guardar os agentes, [exporte o workspace](/help/import#export) antes. A exportação não leva conversas, nem páginas e arquivos que só algumas pessoas veem.",
         ],
       },
       {

@@ -1,7 +1,8 @@
 # 0170. Social and ads connectors of our own: X, TikTok, Threads, Meta Ads and Telegram
 
 - Status: Accepted (built: Telegram, X, Threads, Meta Ads, and TikTok's reads and drafts; TikTok's Direct Post and its
-  card wait for TikTok's audit)
+  card wait for TikTok's audit). Amended 2026-12-25 by ADR 0338: §4's links also serve Instagram's posts through
+  Composio, and may keep to one version of the file
 - Date: 2026-11-10
 - Extends: ADR 0016 (connectors: the workspace connects once, our scope catalog, agent grants), ADR 0107 (Composio only
   on its own OAuth app), ADR 0156 (tools of ours beside a catalog connector), ADR 0015 (Tool Gateway and approvals),
@@ -200,7 +201,8 @@ WhatsApp connect through Composio's own apps, in another change.
 4. **Tools and what asks.** Product rule: ordinary writes, publishing included, run on their own for an agent that has
    the write scope; what destroys or grants access asks a person, and money too. Grants work as for any connection
    (every agent gets `connector:*` on a first connection; levels per agent on its page). "Aprovar sempre" is offered on
-   deletes and moderation, never on spend or access. A routine's writes keep ADR 0053's rule (its creator's own
+   deletes and moderation, never on spend or access. *Amended 2026-12-25:* on every tool that asks, since ADR 0173 §11,
+   from its card and from the agent's page; the "every time" below is what asks until someone does. A routine's writes keep ADR 0053's rule (its creator's own
    actions). Reads end in `.read`, so the run policy reads them as reads.
 
    | Service | Scope (`id:`) | Tools | Asks |

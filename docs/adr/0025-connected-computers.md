@@ -50,7 +50,7 @@ Addendum 2026-11-05. Chat and the Drive take files up to 50 MB, while a `write` 
 A new artifact kind `file` (migration adds the enum value): any bytes, with the original name, MIME type, size and SHA-256 in the version row.
 
 - Limit: 50 MB per file version (`ARTIFACT_LIMITS.fileBytes`).
-- Always `untrusted`: downloaded as an attachment with `nosniff`, never rendered on the app's origin. The app previews only raster images (`png`, `jpeg`, `gif`, `webp`) and PDF from a download URL, and plays videos (`mp4`, `webm`, `mov`) in its own player straight from the download, which answers `Range` requests (a media element never runs the file as a page); an HTML file (`text/html`, or `.html`/`.htm` under a generic type) opens as a page, only in the frame an agent's page runs in (ADR 0019: sandboxed with no `allow-same-origin`, behind a policy with no network): drawn on its card with its scripts off (a sandbox with no flags), so a file's code, an e-mail's attachment's included, runs only once someone opens it in the viewer; the phone already drew it as a page; an `svg` opens in the web viewer as a picture, only as an `<img>` of a `data:` address (it runs no script, loads nothing and, opened alone, has no origin of ours); everything else is download-only.
+- Always `untrusted`: downloaded as an attachment with `nosniff`, never rendered on the app's origin. The app previews only raster images (`png`, `jpeg`, `gif`, `webp`, `avif`, `bmp`, `ico`) and PDF from a download URL, and plays videos (`mp4`, `webm`, `mov`, and `m4v`, `mkv`, `3gp`, `ogv` where the browser can) in its own player straight from the download, which answers `Range` requests (a media element never runs the file as a page); an HTML file (`text/html`, or `.html`/`.htm` under a generic type) opens as a page, only in the frame an agent's page runs in (ADR 0019: sandboxed with no `allow-same-origin`, behind a policy with no network): drawn on its card with its scripts off (a sandbox with no flags), so a file's code, an e-mail's attachment's included, runs only once someone opens it in the viewer; the phone already drew it as a page; an `svg` opens in the web viewer as a picture, only as an `<img>` of a `data:` address (it runs no script, loads nothing and, opened alone, has no origin of ours); the other files a viewer shows, and how, are in ADR 0198's amendment of 2026-12-25; everything else is download-only.
 - Search indexes the title and file name only.
 - `read_artifact` returns the metadata (and the text of small UTF-8 text files); `import_file` copies the bytes back into a computer.
 - Versions work like other kinds (`upload_file` with `artifact_id`).
@@ -141,9 +141,9 @@ Runner protocol 126 (`HELD_EXEC_PROTOCOL`), added 2026-12-24. A dropped link (a 
 
 - **`exec { …, hold, reattach? }`.** `hold` is the server's own key for one command, a fresh UUID each. At a drop the runner keeps the command running for `HELD_TURN_MS` (2 min), its own timeout still counting, and an `exec` with the same `hold` on a later link takes it over: its result, and its live output from then on under the new request's id. `reattach: "stop"` takes it and stops it. In system mode both hops do so, root's and the agent's worker's.
 - **Never run twice.** A runner starts one command per `hold`, and keeps how it ended for the same 2 minutes, since the answer may have gone into a link already dead. Past that it answers `not_found`. A runner that restarted knows no `hold`, so the server says `reattach` whenever it asks again, which never starts anything, and never sends one to an older runner, which would run it again.
-- **The server waits** (`callCommandThroughDrops`): up to 90 s for the computer, then it asks again, through three drops at most. The re-ask carries no Vault box (opened once, at the start), and meets no approval, pause or room check: nothing starts. An older runner, `not_found` or a computer not back in time: the first drop stands, in the same words as before. A person's cancel is answered at once. Whenever the server gives a command up (a cancel, its wait over, a fourth drop) the computer, once back, is told to stop it, so the agent that runs it again has no copy beside it; it is never woken for that. A process that stops ends the commands it asked for itself as it closes the socket, never those another process waits for.
+- **The server waits** (`callCommandThroughDrops`): up to 90 s for the computer, then it asks again, through three drops at most. The re-ask carries no Vault box (opened once, at the start), and meets no approval, pause or room check: nothing starts. An older runner, `not_found` or a computer not back in time: the first drop stands, in the same words as before. A person's cancel is answered at once. Whenever the server gives a command up (a cancel, its wait over, a fourth drop) the computer, once back, is told to stop it, so the agent that runs it again has no copy beside it; it is never woken for that. A process that stops leaves a command that answers a bridge call running, its own as another's (below): it goes on waiting for the computer, holding its stop up for 5 s at most (`MCP_DRAIN_MS`), the desktop app's too, and then leaves the command to the next process: it says so in the command's row (`reply.gone`, written by `drain`) and never asks for it again. It says so only of commands it waits for itself, never of one another live process asked for. A command of its own that nobody else could answer for (a model run in that process, a command inside another tool) it ends as it closes the socket, and says so.
 - **The call that waits for it** (`McpBridge`). A brain turn's call to our tools used to fail at the drop with "try again in a minute". The turn runs on and so does its command, so the call now waits for the next link and goes again under the same `callId`, as a mission task's does. An older server, which could run it twice, never gets it again: the call reads that it was cut off. Nor does one whose turn ended meanwhile.
-- **Which process answers.** The re-ask keeps `answers`, so the newest `machine_rpc` row of a call is always the ask being served (`leftCommand`). A tool call the runner sends again after the socket's process restarted waits for that row instead of being cut off after 30 s, and through one more drop for the row after it. When the process that asked is gone before it asked again, nobody takes the command over and its hold ends it.
+- **Which process answers.** The re-ask keeps `answers`, so the newest `machine_rpc` row of a call is always the ask being served (`leftCommand`). A tool call the runner sends again after the socket's process restarted waits for that row instead of being cut off after 30 s, and through one more drop for the row after it. A command asked for by the process with the socket itself has no such row while it runs; one is written, already failed, as its link closes, so it reads as any other's. When the process that asked is gone before it asked again, the process that got the call again takes the command over itself, with `reattach`: as soon as the command's computer is back (which may not be the one the call came from) where the row says it was left (`gone`), else after 30 s for the call's answer and then 5 s for a newer row, counted once that computer is back, since a process that says nothing may still be alive. So the only server, back from a restart while the runner still holds the command, brings its result; later, the call is cut off and the hold has ended the command. A person's stop of the run ends the command there too. A process killed without a word writes no row for its own command: that call is cut off. So it is where the next process is of a version that takes no such command over (a rollback): the command then runs until its hold ends, 2 minutes at most, and an agent that runs it again meanwhile has two.
 - **Work in progress.** While such a command runs, held or not, the runner refuses a new standby (ADR 0176) and a network change waits for its agent's worker. It counts as no turn for admission.
 - Commands without `hold` (short internal ones, an older server's) still end at the drop.
 
@@ -220,3 +220,39 @@ short. Nothing queues and nothing is capped: with the processor free, agents run
   is left as it is.
 - **System mode is out**: a server's agents already share the processor by slice (`agentLimits`), and nobody sits at it.
 - **No setting**: on for every such computer.
+
+## Amendment (2026-12-25): a computer's details are for who manages it
+
+Every member still sees each computer: its name, drawing (`os`, `formFactor`), owner, state, who may use it and its
+room for tasks. The rest goes only to whoever connected it and whoever holds `configure`: host name, architecture,
+model, system version, processor, memory, toolchains, the OS permissions it waits on, its runner's, browser's and Codex
+sandbox's facts, and when it was last seen; the same for the model, version and last seen of the phones it reaches. The
+server leaves them out of `GET …/machines` and `GET …/devices` (`withoutDetails`), so no app has to hide them; the
+fields stay, empty or null, for the apps already installed.
+
+- The workspace's own computer is left as it was: nobody owns it, and its size is the plan's.
+- An agent still picks a computer by its tools: `computer_status` (`listDevices` with `forAgent`) says the details of a
+  computer or phone the person it works for may use, so it can name them. Of any other it says what that person reads
+  in the apps.
+- Where work waits on a computer or phone that is away, those the wait concerns still read since when: the card in the
+  conversation where an agent waits for it (`meta.deviceWait`, never on one that waits for its owner's yes), the notice
+  of a task it was running, the outages of whoever may move an agent that thinks there (`offlineSince`), and the check
+  of an agent's setup, for who may see that setup.
+- Whoever may use only a phone of a computer isn't told when the computer was last seen: not by `computer_status`, nor
+  by a phone tool that finds the computer offline. A card that waits for the phone says when the phone was.
+- The activity log keeps, for good, what a computer said as it connected: host name, system, processor, IP address and
+  approximate location (`machine.connected`, `machine.reconnected`), host name and system (`machine.paired`), host
+  name and IP address of one refused (`device.join_denied`); and the system and IP address of a device a person signed
+  in on from another (`auth.signed_in_other_device`). `view_audit` alone reads those rows without them: they are for
+  whoever holds `configure`, the row's actor and the computer's owner. `listAudit` leaves them out as it reads, so the
+  rows from before are covered, on the log's page and in the `audit` read of a connected app or an outside agent. The
+  row of an agent's refused call still quotes the answer the agent got, which may say since when a computer is offline.
+- A problem report about a computer (a self-hosted server's "Send a report") still carries what finds the fault: its
+  architecture, runner version, last seen and scrubbed runner log. Whoever hits the problem reads them in the preview
+  before sending.
+- Whoever may run commands on a computer still reads which coding app is on it (ADR 0320), since the connectors
+  page names the computer the app opens on.
+- `cliFetch` and `cliFetchable` stay everyone's: an agent's owner waits on that fetch, or asks for the program, on
+  someone else's computer, and `machine.updated` already says it to every member.
+- The iPhone guide lists only the Macs the person may manage: its first steps read the Mac's Xcode and Apple Account,
+  and the iPhone becomes the Mac's owner's.

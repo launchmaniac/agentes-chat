@@ -57,6 +57,8 @@ import {
 import { arrivals } from "@/components/lodi-cursor/arrivals";
 import { useOrg } from "@/components/org-context";
 import { SectorChip } from "@/components/SectorSelect";
+import { usePersonalView } from "@/hooks/usePersonalView";
+import { useZipDownload } from "@/hooks/useZipDownload";
 import {
   type AgentFile,
   type ImportFile,
@@ -103,7 +105,6 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { hasFiles } from "@/lib/obsidian";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
-import { saveExport } from "@/lib/workspace-export";
 import "./import-flow.css";
 
 const ConnectDialog = lazyDialog(() => import("@/components/devices/ConnectDialog").then((m) => m.ConnectDialog));
@@ -707,6 +708,7 @@ const RANK: Record<ImportItemResult["action"], number> = { create: 0, update: 0,
 /** The dry run, to pick from: groups with a status per row, then what to do after and what stays behind. */
 export function Preview({ flow, orgId, level }: { flow: ImportFlowState; orgId: string; level: 2 | 3 }) {
   const { t } = useTranslation();
+  const { solo } = usePersonalView();
   const heading = useFocusOn<HTMLHeadingElement>(flow, "preview");
   const index = useBundleIndex(flow);
   const planned = flow.planned;
@@ -788,6 +790,12 @@ export function Preview({ flow, orgId, level }: { flow: ImportFlowState; orgId: 
           >
             {t("onboarding.import.systemFiles", { count: junk })}
           </HintLine>
+        </p>
+      )}
+      {!solo && items.some((i) => i.kind === "agent" && i.action === "create") && (
+        <p className="imp-note ac-iconline">
+          <Icon name="audienceOwner" size={16} />
+          <span>{t("onboarding.import.private")}</span>
         </p>
       )}
       <p className="imp-note ac-iconline">
@@ -1484,8 +1492,8 @@ export function ImportExportSection() {
   const { org } = useOrg();
   const api = useApi();
   const flow = useImportFlow(org.id);
+  const zip = useZipDownload();
   if (!can(org, "create_agents")) return null;
-  const download = () => saveExport(api, org.id);
   return (
     <>
       {makesAgents(org) && (
@@ -1500,14 +1508,14 @@ export function ImportExportSection() {
           id="imp-export-title"
           title={t("settings.import.exportTitle")}
           action={
-            <Button icon="download" onClick={download}>
+            <Button icon="download" loading={zip.busy} onClick={() => zip.save(() => api.imports.exportZip(org.id))}>
               {t("settings.import.download")}
             </Button>
           }
         />
         <p className="imp-note ac-iconline">
           <Icon name="lock" size={16} />
-          <span>{t("settings.import.neverLine")}</span>
+          <span>{t("settings.import.holdsLine")}</span>
         </p>
         <p className="imp-help">
           <HelpLink slug="import" section="export">

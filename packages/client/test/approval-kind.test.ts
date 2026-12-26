@@ -17,6 +17,7 @@ import {
   planAskOf,
 } from "../src/lib/approval-kind";
 import { approvalOriginShort } from "../src/lib/approval-origin";
+import { approvalText } from "../src/lib/approval-review";
 import {
   actionName,
   aheadEndLine,
@@ -27,6 +28,7 @@ import {
   approvalGroupWaitsFor,
   approvalLetter,
   approvalLetterTo,
+  approvalPostFiles,
   approvalReadsOnly,
   approvalRuleServer,
   approvalRuleWords,
@@ -74,6 +76,18 @@ describe("a mail approval in words", () => {
       emailTitleWords(email({ verb: "send", original: null, cc: ["bia@acme.com"], bcc: ["boss@acme.com"] })),
     ).toEqual({ key: "approval.email.title.sendMore", values: { to: "ana@acme.com", more: 2 } });
     expect(emailTitleWords(email({ verb: "reply" })).key).toBe("approval.email.title.reply");
+  });
+
+  test("its title names every file that leaves, in any language", () => {
+    const files = ["salaries.xlsx", "plan.pdf"].map((name, i) => ({ id: `f-${i}`, version: 1, name, size: 5 }));
+    const send = { tool: "mail_own_send", title: "Send email", params: {} };
+    for (const lng of LOCALE_CODES) {
+      const title = approvalTitle(serverTranslator(lng) as unknown as TFunction, {
+        ...send,
+        email: email({ verb: "send", files }),
+      });
+      expect([lng, title]).toEqual([lng, expect.stringMatching(/ana@acme\.com.*salaries\.xlsx, plan\.pdf$/)]);
+    }
   });
 
   test("one recipient never reads 'and 0 more', in any language", () => {
@@ -213,6 +227,16 @@ describe("an approval's values", () => {
     expect(approvalValues(listed, { long: true })).toEqual([["Tools", '[{"slug":"X"}]']]);
   });
 
+  test("a card leaves out a bare id, a Drive file's with the format it goes as too; the details keep it", () => {
+    const id = "0199c0de-1111-7222-8333-444455556666";
+    for (const file of [id, `${id}.pdf`, `file ${id}.docx`, [`${id}.png`, id]]) {
+      const a = { params: { chat_id: "5150", file }, connector: "telegram" };
+      expect(approvalValues(a)).toEqual([["Chat id", "5150"]]);
+      expect(approvalValues(a, { long: true })).toHaveLength(2);
+    }
+    expect(approvalValues({ params: { file: "plan.pdf" }, connector: "telegram" })).toEqual([["File", "plan.pdf"]]);
+  });
+
   test("the details leave nothing out: empty values, what is inside an object, direction characters", () => {
     const params = {
       name: "list_records",
@@ -299,6 +323,8 @@ describe("an approval's title", () => {
     expect(approvalTitle(pt, { ...merge, ...edit, params: body })).toBe("Atualizar a descrição do PR #128");
     const code = { tool: "run_code", connector: null, title: "Run python code", params: { language: "python" } };
     expect(approvalTitle(pt, { ...merge, ...code })).toBe("Executar um comando");
+    const signs = { ...code, title: "Use the certificate ACME_SIGNING", params: { keys: ["ACME_SIGNING"] } };
+    expect(approvalTitle(pt, { ...merge, ...signs })).toBe("Usar o certificado ACME_SIGNING");
   });
 
   test("after a lead, our own words go on in lower case; the agent's and the server's stay as written", () => {
@@ -421,6 +447,36 @@ describe("an approval's title", () => {
       ["File", long],
       ["File id", "1AbC"],
     ]);
+  });
+
+  test("a post waiting for its yes says so, with its files by name and never their ids", () => {
+    const FILE = "01a2ac23-0854-4c5e-9d1b-6f0c5b7a1e42";
+    const post = {
+      tool: "instagram_post_ig_user_media",
+      scope: "custom:abc:approval",
+      title: "Instagram: Post ig user media",
+      detail: `bread.mp4, cover.jpg\npost_ig_user_media · caption=Open\nlate · video_url=${FILE} · cover_url=${FILE}`,
+      params: { caption: "Open\nlate", video_url: FILE, cover_url: FILE },
+      email: null,
+      connector: "custom",
+    };
+    expect(approvalTitle(en, post)).toBe("Post to Instagram");
+    expect(approvalValues(post, { long: true })).toEqual([
+      ["Files", "bread.mp4, cover.jpg"],
+      ["Caption", "Open\nlate"],
+    ]);
+    expect(approvalPostFiles(post)).toBe("bread.mp4, cover.jpg");
+    // What says nothing to who decides stays in the technical details; a story is no post in the feed.
+    const reel = { ig_user_id: "1784", media_type: "REELS", share_to_feed: true, thumb_offset: 0 };
+    const labels = (params: Record<string, unknown>) =>
+      approvalValues({ ...post, params: { ...post.params, ...params } }, { long: true, files: "Arquivos" });
+    expect(labels(reel).map(([label]) => label)).toEqual(["Arquivos", "Caption"]);
+    expect(labels({ media_type: "STORIES" }).at(-1)).toEqual(["Media type", "STORIES"]);
+    // From a server that takes no files by their id, it is a tool's call like any other.
+    const plain = { ...post, detail: post.detail.split("\n").slice(1).join("\n") };
+    expect(approvalTitle(en, plain)).not.toBe("Post to Instagram");
+    expect(approvalValues({ ...plain, params: { ...plain.params, ...reel } }, { long: true })).toHaveLength(7);
+    expect([approvalText(plain), approvalText(post)?.text]).toEqual([null, "Open\nlate"]);
   });
 
   test("a Google Drive replace names both files, each by itself where only one could be read", () => {
