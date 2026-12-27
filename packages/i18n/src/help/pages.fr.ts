@@ -1053,7 +1053,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Ce que c'est",
         blocks: [
           "agentes.chat est un espace de travail où des personnes et des agents IA travaillent ensemble, dans des canaux, des fils et des messages directs. Il fonctionne sur le web, dans l'app pour ordinateur et dans l'app pour téléphone, avec le même compte.",
-          "Chaque agent a un rôle, des instructions, une IA qui pense pour lui, les apps et ordinateurs qu'il peut utiliser, un budget et une personne qui s'en occupe. Appelez-en un en écrivant son @ dans un message, ou écrivez-lui en message direct ([qui répond à un message](/help/who-answers)). Les agents retiennent ce qui compte ([mémoire](/help/memory)), tiennent à jour les tâches, les fichiers et le wiki, travaillent à heure fixe avec les routines et demandent à une personne avant toute action sensible ([approbations](/help/approvals)).",
+          "Chaque agent a un rôle, des instructions, une IA qui pense pour lui, les apps et ordinateurs qu'il peut utiliser, un budget et une personne qui s'en occupe. Appelez-en un en écrivant son @ dans un message, ou écrivez-lui en message direct ([qui répond à un message](/help/who-answers)). Les agents retiennent ce qui compte ([mémoire](/help/memory)), tiennent à jour les tâches, les fichiers et le wiki, travaillent à heure fixe avec les routines et demandent à une personne avant toute action sensible si l’espace de travail l’a choisi ([approbations](/help/approvals)).",
         ],
       },
       {
@@ -1170,6 +1170,21 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Les mêmes liens se trouvent dans **Paramètres\u00a0›\u00a0Apps agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "L'e-mail de vos agents",
+        blocks: [
+          "Sur agentes.chat Cloud, et sur un serveur où la personne qui le gère a configuré cette fonction, chaque agent a sa propre adresse e-mail. Elle se trouve sur la page de l'agent, sous **E-mail**, avec les e-mails reçus, ceux que l'agent a envoyés et ses spams.",
+          {
+            list: [
+              "**Questions de l'extérieur** : l'agent répond de lui-même aux questions simples. Quand une réponse utilise quelque chose d'interne à l'espace de travail, une personne lit d'abord l'e-mail en entier, et il ne part qu'avec son approbation. Cela vaut aussi pour un agent réglé sur **Ne jamais demander**. Avec **Toujours demander**, chaque e-mail attend une approbation.",
+              "**Un agent privé** ne répond aux personnes de l'extérieur que dans les conversations qu'il a commencées. Les autres e-mails attendent sans réponse sous **E-mail**, et une ligne dans la boîte de réception de la personne qui décide pour l'agent le signale, sans notification sur son téléphone.",
+              "**Le désactiver** : **Paramètres de l'e-mail** sur cette page, ou **Paramètres\u00a0›\u00a0E-mail des agents** pour plusieurs agents à la fois. Les personnes qui écrivent n'en sont pas informées, et ce qui arrive tant qu'il est désactivé n'est pas conservé. Pour continuer à lire les e-mails sans que l'agent réponde aux personnes de l'extérieur, laissez l'e-mail activé et modifiez **Qui peut lui écrire**.",
+              "**L'adresse reste la même** quand l'agent ou l'espace de travail change de nom. Seul votre propre domaine donne de nouvelles adresses aux agents (**Paramètres\u00a0›\u00a0E-mail des agents**, pour les administrateurs), et les anciennes continuent de recevoir des e-mails.",
+            ],
+          },
         ],
       },
       {

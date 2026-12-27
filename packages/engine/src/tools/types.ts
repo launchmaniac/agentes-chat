@@ -63,6 +63,8 @@ export interface AskedAlready {
 
 /** Who is calling a tool: always an agent inside a run. */
 export interface ToolContext {
+  /** The small model's opening DM line may only be the first, while the original turn still runs. */
+  openingLine?: boolean;
   db: Database;
   orgId: string;
   agentId: string;
@@ -161,6 +163,11 @@ export interface ToolContext {
    * (ADR 0190), so what it posts goes under the message that asked it (`replyThreadOf`).
    */
   confidential?: boolean;
+  /**
+   * Set by the gateway for one call that asks nobody (`ToolDefinition.everyMember`), never from a call's input nor on
+   * an approved call: the read answers with what every member of the workspace may read, and says nothing of the rest.
+   */
+  everyMember?: true;
   /**
    * Set by whoever runs it (the executor, the bridge), never from a call's input: the run is in a code session's
    * conversation (ADR 0215, `codeSessionContext`). Its `place` (the session's computer and worktree, for the session's
@@ -294,6 +301,12 @@ export interface ToolDefinition {
    * does nothing.
    */
   asksNobody?(input: Record<string, unknown>): boolean | AskedAlready | Promise<boolean | AskedAlready>;
+  /**
+   * In a run a stranger's email started (`strangerMail`), a call of this read asks nobody: `true` when the tool leaves
+   * out by itself all that some member can't read (`ToolContext.everyMember`), a function when that is decided per call.
+   * Absent: it asks. Never a connected app's: what its server answers is not ours to vouch for.
+   */
+  everyMember?: true | ((input: Record<string, unknown>, ctx: ToolContext) => Promise<boolean>);
   /**
    * A command the computer held for a person (`command.approval_needed`) asks their approval with the call's `why`
    * (in the tool's own schema) on the card (ADR 0053 §3). The `why` alone never makes a call ask.

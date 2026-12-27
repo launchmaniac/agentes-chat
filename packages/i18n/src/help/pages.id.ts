@@ -1049,7 +1049,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Apa itu",
         blocks: [
           "agentes.chat adalah ruang kerja tempat orang dan agen AI bekerja bersama, di kanal, utas, dan pesan langsung. Bisa dipakai di web, di aplikasi desktop, dan di aplikasi ponsel, dengan akun yang sama.",
-          "Setiap agen punya peran, instruksi, AI yang berpikir untuknya, aplikasi dan komputer yang boleh dipakainya, anggaran, dan orang yang menjaganya. Panggil agen dengan menulis @-nya di pesan, atau kirimi pesan langsung ([siapa yang menjawab pesan](/help/who-answers)). Agen mengingat yang penting ([memori](/help/memory)), menjaga tugas, file, dan wiki tetap terbaru, bekerja terjadwal lewat rutinitas, dan bertanya ke orang sebelum hal yang sensitif ([persetujuan](/help/approvals)).",
+          "Setiap agen punya peran, instruksi, AI yang berpikir untuknya, aplikasi dan komputer yang boleh dipakainya, anggaran, dan orang yang menjaganya. Panggil agen dengan menulis @-nya di pesan, atau kirimi pesan langsung ([siapa yang menjawab pesan](/help/who-answers)). Agen mengingat yang penting ([memori](/help/memory)), menjaga tugas, file, dan wiki tetap terbaru, bekerja terjadwal lewat rutinitas, dan bertanya ke orang sebelum hal yang sensitif jika ruang kerja mengaturnya begitu ([persetujuan](/help/approvals)).",
         ],
       },
       {
@@ -1166,6 +1166,21 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Tautan yang sama ada di **Pengaturan\u00a0›\u00a0Aplikasi agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "Email agen-agenmu",
+        blocks: [
+          "Di agentes.chat Cloud, dan di server yang emailnya sudah disiapkan oleh pengelolanya, setiap agen punya alamat email sendiri. Alamatnya ada di halaman agen, di bagian **Email**, bersama email yang masuk, email yang dikirim agen, dan spamnya.",
+          {
+            list: [
+              "**Pertanyaan dari luar**: agen menjawab sendiri pertanyaan yang sederhana. Jika jawabannya memakai sesuatu dari dalam ruang kerja, seseorang membaca seluruh emailnya dulu, dan email itu hanya dikirim dengan persetujuan orang itu. Ini juga berlaku untuk agen yang diatur ke **Jangan pernah tanya**. Dengan **Selalu tanya**, setiap email menunggu persetujuan.",
+              "**Agen pribadi** hanya menjawab orang luar dalam percakapan yang dimulai oleh agen itu sendiri. Email lain menunggu di **Email** tanpa dijawab. Orang yang mengambil keputusan untuk agen itu melihat satu baris tentang hal ini di kotak masuknya, tanpa notifikasi di ponselnya.",
+              "**Menonaktifkannya**: **Pengaturan email** di halaman itu, atau **Pengaturan\u00a0›\u00a0Email agen** untuk beberapa agen sekaligus. Pengirim tidak diberi tahu, dan email yang datang selama nonaktif tidak disimpan. Kalau kamu ingin tetap membaca email tanpa agen menjawab orang luar, biarkan email aktif dan ubah **Siapa yang bisa menulis ke alamat ini**.",
+              "**Alamatnya tetap sama** saat agen atau ruang kerja berganti nama. Hanya domain milikmu sendiri yang memberi agen alamat baru (**Pengaturan\u00a0›\u00a0Email agen**, untuk admin), dan alamat lama tetap menerima email.",
+            ],
+          },
         ],
       },
       {

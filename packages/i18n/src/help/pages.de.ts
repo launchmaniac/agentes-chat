@@ -1051,7 +1051,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Was es ist",
         blocks: [
           "agentes.chat ist ein Workspace, in dem Menschen und KI-Agenten zusammenarbeiten, in Kanälen, Threads und Direktnachrichten. Es läuft im Web, in der Desktop-App und in der Handy-App, mit demselben Konto.",
-          "Jeder Agent hat eine Rolle, Anweisungen, eine KI, die für ihn denkt, die Apps und Rechner, die er nutzen darf, ein Budget und eine Person, die sich um ihn kümmert. Ruf einen auf, indem du sein @ in eine Nachricht schreibst, oder schreib ihm eine Direktnachricht ([wer auf eine Nachricht antwortet](/help/who-answers)). Agenten merken sich, was zählt ([Gedächtnis](/help/memory)), halten Aufgaben, Dateien und das Wiki aktuell, arbeiten mit Routinen nach Zeitplan und fragen vor allem Heiklen eine Person ([Freigaben](/help/approvals)).",
+          "Jeder Agent hat eine Rolle, Anweisungen, eine KI, die für ihn denkt, die Apps und Rechner, die er nutzen darf, ein Budget und eine Person, die sich um ihn kümmert. Ruf einen auf, indem du sein @ in eine Nachricht schreibst, oder schreib ihm eine Direktnachricht ([wer auf eine Nachricht antwortet](/help/who-answers)). Agenten merken sich, was zählt ([Gedächtnis](/help/memory)), halten Aufgaben, Dateien und das Wiki aktuell, arbeiten mit Routinen nach Zeitplan und fragen vor allem Heiklen eine Person, wenn der Workspace das so eingestellt hat ([Freigaben](/help/approvals)).",
         ],
       },
       {
@@ -1168,6 +1168,21 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Dieselben Links stehen unter **Einstellungen\u00a0›\u00a0Apps von agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "Die E-Mail deiner Agenten",
+        blocks: [
+          "Auf agentes.chat Cloud und auf einem Server, dessen Betreiber das eingerichtet hat, hat jeder Agent eine eigene E-Mail-Adresse. Du findest sie auf der Seite des Agenten unter **E-Mail**, zusammen mit dem, was angekommen ist und was der Agent gesendet hat, und mit seinem Spam.",
+          {
+            list: [
+              "**Fragen von außerhalb**: Eine einfache Frage beantwortet der Agent selbst. Verwendet eine Antwort etwas aus dem Workspace, liest vorher eine Person die ganze E-Mail, und verschickt wird sie nur mit der Freigabe dieser Person. Das gilt auch für einen Agenten, der auf **Nie fragen** steht. Bei **Immer fragen** wartet jede E-Mail auf Freigabe.",
+              "**Ein privater Agent** antwortet Personen von außerhalb nur in Unterhaltungen, die er selbst begonnen hat. Andere E-Mails warten unbeantwortet unter **E-Mail**. Wer für den Agenten entscheidet, sieht dazu eine Zeile im eigenen Posteingang, bekommt aber keine Benachrichtigung auf dem Handy.",
+              "**Ausschalten**: über **E-Mail-Einstellungen** auf der Seite des Agenten oder unter **Einstellungen\u00a0›\u00a0E-Mail der Agenten** für mehrere Agenten auf einmal. Wer schreibt, erfährt davon nichts, und was in dieser Zeit ankommt, wird nicht aufbewahrt. Willst du die E-Mails weiterhin lesen, ohne dass der Agent Personen von außerhalb antwortet, lass die E-Mail eingeschaltet und ändere **Wer schreiben kann**.",
+              "**Die Adresse bleibt gleich**, wenn der Agent oder der Workspace einen neuen Namen bekommt. Nur mit deiner eigenen Domain bekommen die Agenten neue Adressen (**Einstellungen\u00a0›\u00a0E-Mail der Agenten**, für Admins), und die alten empfangen weiterhin E-Mails.",
+            ],
+          },
         ],
       },
       {

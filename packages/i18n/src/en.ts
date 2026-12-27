@@ -5023,6 +5023,12 @@ export const en = {
       broken: "{{name}} stopped working, so your agents' email waits",
       givenUp: "The records of {{name}} were gone for 30 days, so your agents left it",
     },
+    /**
+     * The notification to who decides for the agent: how many conversations by email with people outside have no answer
+     * because of whom it answers. It stays true once that is changed, so it says no reason.
+     */
+    unansweredNotice_one: "{{name}} has {{count}} unanswered email conversation from outside",
+    unansweredNotice_other: "{{name}} has {{count}} unanswered email conversations from outside",
     /** Its state in a word or two, on the agent's overview, where its address stands while it works. */
     state: { off: "Off", creating: "Setting up", failed: "Not ready yet" },
     /** Why an email got no answer. */
@@ -5036,6 +5042,8 @@ export const en = {
       archived: "{{name}} was archived",
       workspace: "{{name}}'s work was paused",
       audience: "{{name}} only talks to some people",
+      /** Its AI plan answers only its owner, or some people. */
+      plan: "{{name}}'s AI plan only answers some people",
       limit: "Too many emails from outside that day",
       sending: "Sending was paused",
       undeliverable: "Answers to this address keep coming back",
@@ -5120,6 +5128,8 @@ export const en = {
       why: "Why?",
       changePlan: "Change the AI plan",
       workspacePaused: "{{name}}'s work is paused, so it can't answer email.",
+      /** After "{{name}} only replies to Ana." (`audience.notice`): when somebody outside the workspace gets an answer. */
+      wroteFirst: "People outside get an answer only when {{name}} wrote to them first.",
     },
     /** How the workspace's email fares. {{rate}}, {{limit}}: percentages, as "4.3%". */
     health: {
@@ -5154,7 +5164,8 @@ export const en = {
           "Writes to anyone without asking. When a stranger's email starts the work, it still asks you before an answer that uses something from inside the workspace, and before anything else it does.",
         always: "Asks you before every email.",
       },
-      strangers: "Answers to strangers can use what is in {{name}}'s instructions and {{org}}'s description.",
+      strangers:
+        "Answers to strangers can use {{name}}'s instructions and {{org}}'s description. {{name}} can also look things up in the wiki, tasks, shared files, team memory and public channels it can read. Then a person approves the answer before it leaves.",
       done: "Done",
     },
     /** After the agent's @ changed. */
@@ -20618,6 +20629,8 @@ export const en = {
       offline: "Agents have no internet: {{name}} is offline",
       /** The same, while that computer is online but its lent connections fail (it passes nothing on). */
       stalled: "Agents have no internet: {{name}} isn't sharing its internet right now",
+      /** The computer they used only the internet of was removed, which ended it. */
+      onlyEnded: "{{name}} was removed, so agents no longer use only its internet.",
       /** On the lending computer's own page, beside "use only", while it carries nothing. */
       lenderStalled: "Not sharing its internet right now. Agents have no internet.",
       /** A person's computer or a server whose own connection is down (`agentsReach` `own`). */

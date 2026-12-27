@@ -56,7 +56,12 @@ export function useNoticeTitle(n: AppNotification) {
               ? `admin_ask_${n.latest.reason ?? "create_agents"}`
               : n.kind === "proposal_applied"
                 ? proposalAppliedKind(who)
-                : n.kind;
+                : n.kind === "change_request" &&
+                    n.source.proposalId &&
+                    n.actors[0]?.type === "agent" &&
+                    (!n.source.agentId || n.actors[0].id === n.source.agentId)
+                  ? "proposal_waiting"
+                  : n.kind;
   const device = deviceNoticeOf(n);
   const person = useNoticePerson(n);
   const orgName = useOrg().org?.name ?? "";
@@ -79,7 +84,9 @@ export function useNoticeTitle(n: AppNotification) {
               })
             : n.kind === "routine_stalled" && n.latest.reason === "waiting_ai"
               ? t("routines.outcome.waitingAi")
-              : null);
+              : n.kind === "mail_unanswered"
+                ? t("agentEmail.unansweredNotice", { name: NAMES, count: n.count })
+                : null);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })

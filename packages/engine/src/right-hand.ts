@@ -9,7 +9,15 @@ import { planKeyFallbackOn } from "./ai-accounts/fallback";
 import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fedByWebhook, personOfMessage, runAuthorityById } from "./authority";
+import {
+  accountablePerson,
+  actsForNobody,
+  fedByRoutine,
+  fedByWebhook,
+  mailFed,
+  personOfMessage,
+  runAuthorityById,
+} from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
@@ -302,7 +310,7 @@ export async function scrubRightHandReply(
 /**
  * Who a run of the right hand reads for (ADR 0137 §13): the person behind it, in their own DM with it. A routine's own
  * run reads for its creator where only they read what it says (`readByCreatorAlone`): only they set what it does
- * (`updateRoutine`), unless a webhook's calls feed it (`fedByWebhook`). Null anywhere else, since others read a reply in
+ * (`updateRoutine`), unless it acts for nobody (`actsForNobody`). Null anywhere else, since others read a reply in
  * a channel, and for any other agent.
  */
 export async function rightHandReader(
@@ -312,7 +320,7 @@ export async function rightHandReader(
   const behind = await personBehindCall(ctx);
   if (behind) return (await readsAlone(ctx.db, ctx.channelId, behind, ctx.agentId)) ? behind : null;
   const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
-  const creator = authority && !fedByWebhook(authority) ? accountablePerson(authority) : null;
+  const creator = authority && !actsForNobody(authority) ? accountablePerson(authority) : null;
   if (!creator) return null;
   if (await readsAlone(ctx.db, ctx.channelId, creator, ctx.agentId)) return creator;
   const brief = authority?.kind === "routine" ? authority.brief : null;
@@ -775,13 +783,14 @@ export async function ownAiPerson(db: Executor, orgId: string, people: readonly 
 }
 
 /**
- * The person a right hand's run thinks for: who is behind it, else for a run a routine started or its report woke,
+ * The person a right hand's run thinks for: who is behind it, the member whose email it answers, else for a run a routine started or its report woke,
  * whoever that firing picked (`RoutineBrief.aiUserId`: of who set the work up, the first whose AI could think). A
  * brief with no pick: its widget's creator, then the routine's (`ownAiPerson`). Null: the workspace's AI, for nobody.
  */
 async function thinksFor(db: Executor, run: Pick<AgentRun, "orgId" | "id" | "triggerMessageId">) {
   const authority = await runAuthorityById(db, run.orgId, run.id);
   if (authority.personId) return authority.personId;
+  if (mailFed(authority) && authority.memberId) return authority.memberId;
   // A run with no row yet reads as an agent's: the person behind its message, as `personBehindCall` says it.
   if (authority.kind === "unattended" && authority.reason === "agent")
     return run.triggerMessageId ? personOfMessage(db, run.orgId, run.triggerMessageId) : null;

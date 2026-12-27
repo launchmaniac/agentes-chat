@@ -71,7 +71,14 @@ import { fireRoutineEvent } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { pausedByAdminSql, pausedRowSql } from "./runs";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
-import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
+import {
+  AUDIENCE_MAX,
+  type Audience,
+  admitTaskAgents,
+  fileConversationReaderSql,
+  taskForEveryoneSql,
+  taskSeenSql,
+} from "./task-access";
 import {
   conversationMessageSql,
   ensureTaskConversation,
@@ -692,8 +699,15 @@ async function downstreamOf(db: Database, rows: IssueRow[], work: Map<string, Is
     ), links as (
       select p.id as parent, c.id as child from parents p join issues c on c.parent_issue_id=p.id and c.org_id=p.org_id
       union
-      select p.id, w.issue_id from parents p join agent_works w on w.org_id=p.org_id and w.channel_id=p.conversation_channel_id
-        and w.how='handed' and w.issue_id is not null and w.status in ('live','queued','done')
+      -- One issue_id probe for each open task ("offset 0" keeps it that way): no index leads with
+      -- channel_id, and asked from there this read every workspace's finished works.
+      select p.id, o.id from issues o
+        cross join lateral (
+          select w.org_id, w.channel_id from agent_works w
+          where w.issue_id=o.id and w.how='handed' and w.status in ('live','queued','done') offset 0
+        ) w
+        join parents p on p.org_id=w.org_id and p.conversation_channel_id=w.channel_id
+      where o.org_id=${parents[0]?.orgId}::uuid and o.status in ('todo','in_progress','in_review') and o.blocked is null
     )
     select l.parent, c.number, c.title, owner.assignee_id as "agentId",
       case when owner.status in ('waiting_input','waiting_approval') and not owner.paused then owner.status::text
@@ -1352,9 +1366,21 @@ export interface IssueFilters {
   parentIssueId?: string;
   /** Only that project's tasks; `none`: the ones with no project. */
   projectId?: string;
+  /** Only the tasks every member of the workspace sees. */
+  everyMember?: boolean;
   /** Only the idle ones (`idleSql`). */
   idle?: boolean;
   limit?: number;
+}
+
+/** Of `ids`, the tasks every member of the workspace sees (`taskForEveryoneSql`). */
+export async function tasksForEveryone(db: Database, orgId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: issues.id })
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), inArray(issues.id, ids), taskForEveryoneSql("issues")));
+  return new Set(rows.map((r) => r.id));
 }
 
 const foldedTitle = (title: SQL) =>
@@ -1413,6 +1439,7 @@ async function visibleIssues(
       and(
         eq(issues.orgId, orgId),
         actor.type === "person" ? taskSeenSql("issues", sql`${actor.userId}::text`) : undefined,
+        filters.everyMember ? taskForEveryoneSql("issues") : undefined,
         filters.status ? eq(issues.status, filters.status) : undefined,
         column
           ? and(
@@ -1646,6 +1673,12 @@ export async function updateIssue(
         data: { artifactIds: removed, files },
       });
   }
+  const agentsNow = assignees && agentsOf(assignees).join() !== agentsOf(had).join();
+  const asksElse =
+    set.title !== undefined || set.description !== undefined || set.criteria !== undefined || added.length > 0;
+  // It starts by itself as a person's own request, so only on words and an agent that person chose.
+  if (current.afterIssueId && set.afterIssueId === undefined && (asksElse || agentsNow))
+    set.afterBy = await orderedFor(db, actor, orgId);
   const { row, ended } = await db.transaction(async (tx) => {
     const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
@@ -1929,9 +1962,14 @@ export async function commentIssue(
     uploaded.map((f) => f.id),
   );
   const linked = [...issue.artifactIds, ...files.map((f) => f.id).filter((id) => !issue.artifactIds.includes(id))];
+  const adds = linked.length > issue.artifactIds.length;
   await deps.db
     .update(issues)
-    .set({ updatedAt: new Date(), ...(files.length ? { artifactIds: linked } : {}) })
+    .set({
+      updatedAt: new Date(),
+      ...(files.length ? { artifactIds: linked } : {}),
+      ...(adds && issue.afterIssueId ? { afterBy: await orderedFor(deps.db, actor, orgId) } : {}),
+    })
     .where(eq(issues.id, issue.id));
   await linkRun(deps, actor, issue);
   return {
@@ -1999,6 +2037,17 @@ export async function announceTaskConversation(deps: IssueDeps, orgId: string, m
     .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, message.channelId)));
   if (!issue) return;
   const files = fileIdsOf(message.meta).filter((id) => !issue.artifactIds.includes(id));
+  const by: IssueActor | null =
+    message.authorType === "person" && message.authorUserId
+      ? { type: "person", userId: message.authorUserId }
+      : message.authorAgentId
+        ? {
+            type: "agent",
+            agentId: message.authorAgentId,
+            channelId: message.channelId,
+            runId: message.agentRunId ?? undefined,
+          }
+        : null;
   const row = files.length
     ? ((
         await deps.db
@@ -2007,6 +2056,8 @@ export async function announceTaskConversation(deps: IssueDeps, orgId: string, m
           .set({
             artifactIds: sql`${issues.artifactIds} || array(select x from unnest(${`{${files.join(",")}}`}::uuid[]) x
               where not x = any(${issues.artifactIds}))`,
+            // The files are part of what it asks (`updateIssue`).
+            ...(issue.afterIssueId ? { afterBy: by && (await orderedFor(deps.db, by, orgId)) } : {}),
           })
           .where(eq(issues.id, issue.id))
           .returning()
@@ -2081,7 +2132,10 @@ async function waitedOn(db: Database, actor: IssueActor, orgId: string, issueId:
   return after;
 }
 
-/** Whose name a waiting task's start goes in: the person who set the order, or the person behind the agent's run. */
+/**
+ * Whose name a waiting task's start goes in: the person who set the order or changed what it asks, or the person behind
+ * the agent's run. Null, nobody's: it doesn't start by itself.
+ */
 async function orderedFor(db: Database, actor: IssueActor, orgId: string) {
   if (actor.type === "person") return actor.userId;
   return actor.runId ? ((await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.personId ?? null) : null;
@@ -2353,8 +2407,9 @@ export async function queueAfterMerged(tx: Executor, orgId: string, url: string)
 
 /**
  * The tasks waiting on `doneId` that nobody started yet ("Depois de"): each one's first agent starts on it in its own
- * conversation, as "Pedir à Ada" does, asked in the name of whoever set the order. One with no agent, nobody to ask
- * for, or an agent that person may no longer talk to stays as it is: its card still offers Começar agora.
+ * conversation, as "Pedir à Ada" does, asked in the name of whoever set the order or last changed what it asks since
+ * (`updateIssue`, files added in its conversation too). One with no agent, nobody to ask for, or an agent that person
+ * may no longer talk to stays as it is: its card still offers Começar agora.
  */
 export async function startWaitingTasks(deps: IssueDeps, orgId: string, doneId: string) {
   const waiting = await deps.db
@@ -2364,7 +2419,7 @@ export async function startWaitingTasks(deps: IssueDeps, orgId: string, doneId: 
   let started = 0;
   for (const w of waiting) {
     const agent = (await assigneesOfIssue(deps.db, w.id)).find((a) => a.type === "agent");
-    const by = w.afterBy ?? (w.createdByType === "person" ? w.createdById : null);
+    const by = w.afterBy;
     if (!agent || !by || (await wasAsked(deps.db, w.id))) continue;
     const ok = await askAgentToImplement(deps, by, orgId, w.id, agent.id, undefined, true).then(
       () => true,

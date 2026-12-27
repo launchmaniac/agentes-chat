@@ -1042,7 +1042,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "O que é",
         blocks: [
           "O agentes.chat é um workspace onde pessoas e agentes de IA trabalham juntos, em canais, threads e mensagens diretas. Funciona na web, no app para computador e no app para celular, com a mesma conta.",
-          "Cada agente tem um papel, instruções, uma IA que pensa por ele, os apps e computadores que pode usar, um orçamento e uma pessoa que cuida dele. Chame um escrevendo o @ dele numa mensagem, ou escreva para ele numa mensagem direta ([quem responde uma mensagem](/help/who-answers)). Os agentes lembram o que importa ([memória](/help/memory)), mantêm tarefas, arquivos e a wiki em dia, trabalham com hora marcada nas rotinas e pedem a uma pessoa antes de algo sensível ([aprovações](/help/approvals)).",
+          "Cada agente tem um papel, instruções, uma IA que pensa por ele, os apps e computadores que pode usar, um orçamento e uma pessoa que cuida dele. Chame um escrevendo o @ dele numa mensagem, ou escreva para ele numa mensagem direta ([quem responde uma mensagem](/help/who-answers)). Os agentes lembram o que importa ([memória](/help/memory)), mantêm tarefas, arquivos e a wiki em dia, trabalham com hora marcada nas rotinas e, se o workspace estiver configurado assim, pedem a uma pessoa antes de algo sensível ([aprovações](/help/approvals)).",
         ],
       },
       {
@@ -1159,6 +1159,21 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "Os mesmos links ficam em **Configurações\u00a0›\u00a0Apps do agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "O e-mail dos seus agentes",
+        blocks: [
+          "No agentes.chat Cloud, e em um servidor em que quem o administra ativou isso, cada agente tem um endereço de e-mail próprio. Ele fica na página do agente, em **E-mail**, com o que chegou, o que o agente enviou e o spam.",
+          {
+            list: [
+              "**Perguntas de fora**: o agente responde por conta própria quando a pergunta é simples. Quando a resposta usa algo de dentro do workspace, uma pessoa lê o e-mail inteiro antes, e ele só sai com a aprovação dela. Isso vale também para um agente em **Nunca perguntar**. Em **Sempre perguntar**, todo e-mail espera aprovação.",
+              "**Um agente privado** só responde a quem é de fora em conversas que ele mesmo começou. Os outros e-mails ficam sem resposta em **E-mail**, e uma linha na caixa de entrada de quem decide pelo agente avisa disso, sem alerta no celular.",
+              "**Para desligar**: **Configurações de e-mail** nessa página, ou **Configurações\u00a0›\u00a0E-mail dos agentes** para vários agentes de uma vez. Quem escreve não é avisado, e o que chega enquanto está desligado não é guardado. Para continuar lendo sem que o agente responda a quem é de fora, deixe o e-mail ligado e mude **Quem pode escrever**.",
+              "**O endereço continua o mesmo** quando o agente ou o workspace muda de nome. Só um domínio próprio dá endereços novos aos agentes (**Configurações\u00a0›\u00a0E-mail dos agentes**, para administradores), e os antigos continuam recebendo.",
+            ],
+          },
         ],
       },
       {

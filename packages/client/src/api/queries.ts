@@ -72,9 +72,8 @@ import {
 import { applyEdits, type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
-import { postedQuotes } from "../lib/quotes";
+import { postedQuotes, withQuotesOf } from "../lib/quotes";
 import { setMyReaction } from "../lib/reactions";
-import { recentConversations } from "../lib/recent";
 import { goneReply, quoteExcerpt, replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
 import { type LodiPrefs, type LodiPrefsPatch, legacyPatch } from "../lib/right-hand-prefs";
@@ -2605,40 +2604,6 @@ function leaveUnattended(qc: QueryClient, orgId: string, channelId: string): Pro
   ]);
 }
 
-/**
- * Once the lists arrive, loads the unread and most recent conversations while
- * the app is idle, once per organization: opening them is then instant.
- */
-export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const channels = useChannels(orgId);
-  const dms = useDms(orgId);
-  const ready = Boolean(channels.data && dms.data);
-  // The workspace this app shows: what a catch-up after the socket was away reads first (`catchUpWorkspace`).
-  useEffect(() => rememberWorkspace(qc, api, orgId), [qc, api, orgId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
-  useEffect(() => {
-    if (!ready) return;
-    const recent = recentConversations(channels.data ?? [], dms.data ?? [], count);
-    // A conversation already kept up to the message its row names opens at once without a read here.
-    const run = () => {
-      for (const { id, lastId } of recent)
-        if (!conversationKept(qc, orgId, id, lastId)) void qc.prefetchQuery(messagesQuery(api, orgId, id));
-    };
-    const idle = globalThis as {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-    if (idle.requestIdleCallback) {
-      const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
-      return () => idle.cancelIdleCallback?.(handle);
-    }
-    const timer = setTimeout(run, 300);
-    return () => clearTimeout(timer);
-  }, [ready, orgId, count, api, qc]);
-}
-
 /** A `#channel` link's card, when it opens (or when the link names a channel the list doesn't have). */
 export const useChannelCard = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
@@ -2907,18 +2872,30 @@ const editLists = (orgId: string, channelId: string, update: (list: Message[]) =
   }),
 ];
 
-/** `list` with the replies to `messageId` changed by `patch`; the same list when it holds none. */
-function patchReplies(list: Message[], messageId: string, patch: (ref: ReplyRef) => ReplyRef): Message[] {
-  if (!list.some((m) => replyOf(m?.meta)?.messageId === messageId)) return list;
-  return list.map((m) => {
-    const ref = replyOf(m.meta);
-    return ref?.messageId === messageId ? { ...m, meta: { ...m.meta, replyTo: patch(ref) } } : m;
+/**
+ * `list` with what its messages say of `messageId`, now `source` (null: gone): the replies to it changed by `patch`, the
+ * passages quoted from it by `withQuotesOf`; the same list when it holds neither.
+ */
+function patchCopies(
+  list: Message[],
+  messageId: string,
+  source: Message | null,
+  patch: (ref: ReplyRef) => ReplyRef,
+): Message[] {
+  let changed = false;
+  const next = list.map((m) => {
+    const ref = replyOf(m?.meta);
+    const quoting = m && withQuotesOf(m, messageId, source);
+    const now = ref?.messageId === messageId ? { ...quoting, meta: { ...quoting.meta, replyTo: patch(ref) } } : quoting;
+    changed ||= now !== m;
+    return now;
   });
+  return changed ? next : list;
 }
 
-/** `list` without a deleted message: its row (`tombstone` in its place) and its words in the replies to it. */
+/** `list` without a deleted message: its row (`tombstone` in its place) and its words in the replies to it and in the passages of it. */
 export function withoutMessage(list: Message[], e: Pick<MessageDeletedEvent, "messageId" | "tombstone">): Message[] {
-  const replies = patchReplies(list, e.messageId, goneReply);
+  const replies = patchCopies(list, e.messageId, null, goneReply);
   const { tombstone } = e;
   if (!replies.some((m) => m.id === e.messageId)) return replies;
   return tombstone
@@ -2927,7 +2904,8 @@ export function withoutMessage(list: Message[], e: Pick<MessageDeletedEvent, "me
 }
 
 /**
- * `list` with a message its writer changed, where it holds it, and its new words in the replies to it. `back`: it may be
+ * `list` with a message its writer changed, where it holds it, and its new words in the replies to it and the
+ * passages of it. `back`: it may be
  * one brought back from a delete, which the answer to an edit is not, however late it lands: nor does that answer bring
  * back what the message had passed on.
  */
@@ -2938,8 +2916,8 @@ export function withChanged(list: Message[], message: Message, back = true): Mes
   if ((gone && !back) || (!held?.deleted && (held?.editedAt ?? "") > (message.editedAt ?? ""))) return list;
   // What a list says of it that the message alone doesn't (the works on a thread's root) stays.
   const own = held ? list.map((m) => (m.id === id ? { ...m, deleted: undefined, ...message } : m)) : list;
-  if (wordsGone(message)) return patchReplies(own, id, goneReply);
-  return patchReplies(own, id, (ref) =>
+  if (wordsGone(message)) return patchCopies(own, id, null, goneReply);
+  return patchCopies(own, id, message, (ref) =>
     ref.deleted ? ref : { ...ref, excerpt: quoteExcerpt(listedText(message.body, message.meta)) || ref.excerpt },
   );
 }
@@ -3145,19 +3123,15 @@ export async function catchUpChannel(
   { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  // Remember message lists that already had a fresh network fetch in flight before we awaited them below:
-  // on initial subscribe (`recent`), awaiting that in-flight read already brings fresh messages, so firing a
-  // second `messages?after=...` call right after it finishes would be redundant.
-  const inFlightLists = recent
-    ? new Set(
-        qc
-          .getQueryCache()
-          .findAll({ queryKey: prefix, fetchStatus: "fetching" })
-          .filter((q) => isMessageList(q.queryKey))
-          .map((q) => q.queryHash),
-      )
-    : null;
-  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
+  // What the lists held before any waiting: one that left them since was taken away, and an older answer still has it.
+  const started = idsInLists(qc, prefix);
+  // The lists whose read was on its way and landed: on the first subscribe (`recent`) it brought what is new, and asking
+  // again right after would be redundant. Not one that ended otherwise: a change of the person's cancels it.
+  const landed = new Set<string>();
+  const off = qc.getQueryCache().subscribe((e) => {
+    if (e.type === "updated" && e.action.type === "success" && !e.action.manual) landed.add(e.query.queryHash);
+  });
+  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false }).finally(off);
   const held = recent ? idsInLists(qc, prefix) : null;
   // The first list that holds one speaks for it, as in `cachedMessage`.
   const before = new Map(
@@ -3185,7 +3159,7 @@ export async function catchUpChannel(
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap((q) => {
-      if (inFlightLists?.has(q.queryHash) && q.state.status === "success") return [];
+      if (recent && landed.has(q.queryHash)) return [];
       const [, , , , list, rootId] = q.queryKey;
       return list === "messages"
         ? [read(null, MESSAGES_PAGE)]
@@ -3200,7 +3174,7 @@ export async function catchUpChannel(
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
   const got = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const added = got.filter((m) => !known.has(m.id) && !started.has(m.id));
   for (const m of added) cacheMessage(qc, orgId, m);
   // Edited, deleted or brought back since this client heard of it (its event had no room for the words): what it says
   // now takes its place. Not over what came live while this read was on its way.

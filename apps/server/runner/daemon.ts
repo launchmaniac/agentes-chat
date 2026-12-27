@@ -1983,6 +1983,7 @@ export class RunnerDaemon implements RequestObserver {
         account: (agentId) => this.agentAccount(agentId),
         accounts: (agentId) => this.agentAccounts(agentId),
         locale: (agentId) => this.agents.find((a) => a.id === agentId)?.locale,
+        here: (agentId) => this.agents.some((a) => a.id === agentId),
         ...(this.opts.workers ? { start: this.opts.workers.start } : { gitCache: rootGitCache() }),
         ...(guard ? { guard } : {}),
         token: config.token,
@@ -2233,7 +2234,6 @@ export class RunnerDaemon implements RequestObserver {
               upstream: () => this.customProxy,
             })
           : null;
-        if (this.egressRelay) this.writeEgressPolicy();
         this.borrowsLent = welcome.egressProxy;
         this.publicHost = welcome.publicHost;
         void this.chooseProxy(welcome.proxy);
@@ -2628,13 +2628,14 @@ export class RunnerDaemon implements RequestObserver {
   /** ADR 0262: the proxy its agents use now (`welcome.proxy`, `proxy.set`); null: none. */
   private async chooseProxy(url: string | null): Promise<boolean> {
     this.customProxy = url ? parseProxyUrl(url) : null;
+    if (this.egressRelay) this.writeEgressPolicy();
     return this.borrowEgress(this.borrowsLent);
   }
 
   /** The guard's file next to the relay socket (`EGRESS_RELAY_POLICY`): a failed write keeps the last one. */
   private writeEgressPolicy() {
     try {
-      writeEgressPolicy(this.opts.home, this.egressOnly);
+      writeEgressPolicy(this.opts.home, this.egressOnly, this.customProxy !== null);
     } catch (error) {
       this.opts.log(`Could not write the network guard's lent-internet policy: ${String(error)}`);
     }

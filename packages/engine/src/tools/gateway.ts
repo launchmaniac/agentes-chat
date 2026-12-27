@@ -74,6 +74,7 @@ import { sha256 } from "../crypto";
 import { provenReadOnly } from "../databases/guard";
 import { plainLines, stripInvisible } from "../email/inert";
 import { errorNumber, failureWords, isForeignKeyViolation, isUnexpectedError, ToolOffError } from "../errors";
+import { fitModelPictures } from "../file-reader";
 import { CANCEL_FOLLOW_UP_TOOL, FOLLOW_UP_TOOL } from "../follow-through";
 import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
 import { gitVerbOf } from "../git/hosts/refs";
@@ -1261,7 +1262,9 @@ export function createToolGateway(deps: {
           ...output.outcome,
         }).catch(() => {});
       }
-      return cappedOutput(tool, output, ctx.byScript);
+      const capped = cappedOutput(tool, output, ctx.byScript);
+      // A routine's script shows no model a picture, and may read the content as JSON.
+      return ctx.byScript ? capped : await fitModelPictures(capped);
     } catch (error) {
       const message = withoutNewMessage(pgSafeText(failureWords(error)));
       // Our own tool breaking in a way nobody foresaw is the app's fault, not the agent's nor an outside service's.
@@ -1560,7 +1563,10 @@ export function createToolGateway(deps: {
   async function creatorDecides(ctx: ToolContext, authority: RunAuthority | null) {
     if (authority?.kind !== "routine" || !authority.brief || !UUID.test(authority.brief.routineId)) return false;
     const row = await routineOf(ctx, authority.brief);
-    return row?.creator ? decidesAgentApprovals(ctx.db, ctx.orgId, row.creator, row.owner) : false;
+    if (!row?.creator || !(await decidesAgentApprovals(ctx.db, ctx.orgId, row.creator, row.owner))) return false;
+    // A widget's change request runs as its asker: the routine's creator doesn't decide for them.
+    const runsAs = authority.brief.creatorUserId;
+    return !runsAs || runsAs === row.creator || decidesAgentApprovals(ctx.db, ctx.orgId, runsAs, row.owner);
   }
 
   /** The messages a run read after its trigger, as they joined it (between steps or live: `steeredMessageIds`). */
@@ -2315,6 +2321,12 @@ export function createToolGateway(deps: {
         const data = { code: "tool.not_allowed", refusal: "policy" };
         return finish({ content: insideRefusal, isError: true, data }, "refused");
       }
+      // What every member may read, a stranger's run looks at by itself: what it answers then waits (`holdsInside`).
+      const openRead =
+        stranger &&
+        !tool.connectionId &&
+        toolKind(tool).kind === "read" &&
+        (tool.everyMember === true || (await tool.everyMember?.(call.input, ctx)) === true);
       const lifted = tool.sensitive && !inside && (await tool.asksNobody?.(call.input));
       const askedNobody = Boolean(lifted);
       if (typeof lifted === "object") already = lifted;
@@ -2345,6 +2357,7 @@ export function createToolGateway(deps: {
       const decision: PolicyDecision =
         policy.action === "allow" &&
         ((inside && opensWeb) ||
+          (stranger && !tool.connectionId && tool.everyMember !== undefined && !openRead) ||
           (mailFed(authority) && tool.connectionId && toolKind(tool).kind === "read" && carriesAddress(call.input)))
           ? { action: "approve" }
           : policy;
@@ -2482,7 +2495,7 @@ export function createToolGateway(deps: {
       const check = await checkToolCall(tool, call.input, ctx);
       if (!check.ok) {
         // Its reason may list what the agent holds (repositories, tables, folders), before anyone said yes.
-        const said = fromApp(authority) && approves && !isOwnMail(tool) ? UNSAID_REFUSAL : check.message;
+        const said = fromApp(authority) && (approves || openRead) && !isOwnMail(tool) ? UNSAID_REFUSAL : check.message;
         return finish({ content: said, isError: true, data: check.data ?? {} }, "refused");
       }
       // "Aprovar sempre": a call of a kind someone approved for good runs like an allowed one, why or not.
@@ -2903,7 +2916,12 @@ export function createToolGateway(deps: {
         return askPerson(why, own ?? remember);
       }
       // `readRun` ends here: a tool may work for minutes and call others, which read the run as it then is.
-      const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId, readRun: undefined };
+      const runCtx: ToolContext = {
+        ...ctx,
+        toolUseId: call.toolUseId,
+        readRun: undefined,
+        everyMember: openRead || undefined,
+      };
       if (widgetRead) runCtx.widgetRead = true;
       // Our own tools only (`schedule_action`), never a connected server's.
       if (!tool.connectionId) {

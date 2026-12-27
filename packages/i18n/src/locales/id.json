@@ -4171,6 +4171,7 @@
       "broken": "{{name}} berhenti berfungsi, jadi email agenmu menunggu",
       "givenUp": "Record {{name}} hilang selama 30 hari, jadi agenmu tidak memakainya lagi"
     },
+    "unansweredNotice_other": "{{name}} punya {{count}} percakapan email dari luar yang belum dijawab",
     "state": {
       "off": "Nonaktif",
       "creating": "Sedang disiapkan",
@@ -4185,6 +4186,7 @@
       "archived": "{{name}} sudah diarsipkan saat itu",
       "workspace": "Pekerjaan {{name}} sedang dijeda saat itu",
       "audience": "{{name}} hanya berbicara dengan orang tertentu",
+      "plan": "Paket AI {{name}} hanya menjawab orang tertentu",
       "limit": "Terlalu banyak email dari luar hari itu",
       "sending": "Pengiriman sedang dijeda saat itu",
       "undeliverable": "Balasan ke alamat ini selalu kembali",
@@ -4249,7 +4251,8 @@
       "outsideWhy": "Paket AI yang dipakai hanya menjawab orang tertentu.",
       "why": "Kenapa?",
       "changePlan": "Ubah paket AI",
-      "workspacePaused": "Pekerjaan {{name}} sedang dijeda, jadi email tidak bisa dijawab."
+      "workspacePaused": "Pekerjaan {{name}} sedang dijeda, jadi email tidak bisa dijawab.",
+      "wroteFirst": "Orang luar hanya mendapat jawaban kalau {{name}} yang lebih dulu menulis kepada mereka."
     },
     "health": {
       "bouncing": "Banyak email {{org}} yang kembali.",
@@ -4275,7 +4278,7 @@
         "never": "Menulis ke siapa saja tanpa bertanya. Jika email orang asing yang memulai pekerjaan, kamu tetap ditanya sebelum jawaban yang memakai sesuatu dari dalam ruang kerja, dan sebelum hal lain apa pun.",
         "always": "Bertanya kepadamu sebelum setiap email."
       },
-      "strangers": "Jawaban untuk orang asing bisa memakai isi instruksi {{name}} dan deskripsi {{org}}.",
+      "strangers": "Jawaban untuk orang asing bisa memakai instruksi {{name}} dan deskripsi {{org}}. {{name}} juga bisa mencari di wiki, tugas, file yang dibagikan, memori tim, dan kanal publik yang bisa dibacanya. Setelah itu, seseorang menyetujui jawabannya sebelum dikirim.",
       "done": "Selesai"
     },
     "addressStays": "Alamat email {{name}} tetap {{address}}.",
@@ -18475,6 +18478,7 @@
       "viaHint": "Situs melihat lokasi komputer itu. Orang yang menghubungkannya bisa mematikannya di halamannya.",
       "offline": "Agen tidak punya internet: {{name}} sedang offline",
       "stalled": "Agen tidak punya internet: {{name}} sedang tidak membagikan internetnya",
+      "onlyEnded": "{{name}} sudah dihapus, jadi agen tidak lagi hanya memakai internetnya.",
       "lenderStalled": "Sedang tidak membagikan internetnya. Agen tidak punya internet.",
       "own": "Komputer ini tidak punya internet. Agen menunggu sampai kembali."
     },

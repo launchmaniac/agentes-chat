@@ -1048,7 +1048,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Che cos'è",
         blocks: [
           "agentes.chat è uno spazio di lavoro dove persone e agenti IA lavorano insieme, in canali, thread e messaggi diretti. Funziona sul web, nell'app per computer e nell'app per telefono, con lo stesso account.",
-          "Ogni agente ha un ruolo, istruzioni, un'IA che pensa per lui, le app e i computer che può usare, un budget e una persona che se ne occupa. Chiamane uno scrivendo il suo @ in un messaggio, o scrivigli in un messaggio diretto ([chi risponde a un messaggio](/help/who-answers)). Gli agenti ricordano ciò che conta ([memoria](/help/memory)), tengono aggiornati attività, file e wiki, lavorano a orari fissi con le routine e chiedono a una persona prima di qualcosa di delicato ([approvazioni](/help/approvals)).",
+          "Ogni agente ha un ruolo, istruzioni, un'IA che pensa per lui, le app e i computer che può usare, un budget e una persona che se ne occupa. Chiamane uno scrivendo il suo @ in un messaggio, o scrivigli in un messaggio diretto ([chi risponde a un messaggio](/help/who-answers)). Gli agenti ricordano ciò che conta ([memoria](/help/memory)), tengono aggiornati attività, file e wiki, lavorano a orari fissi con le routine e chiedono a una persona prima di qualcosa di delicato se lo spazio di lavoro è impostato così ([approvazioni](/help/approvals)).",
         ],
       },
       {
@@ -1165,6 +1165,21 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Gli stessi link sono in **Impostazioni\u00a0›\u00a0App di agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "L'email dei tuoi agenti",
+        blocks: [
+          "Su agentes.chat Cloud, e su un server dove chi lo gestisce ha configurato questa funzione, ogni agente ha un indirizzo email tutto suo. Si trova nella pagina dell'agente, in **Email**, insieme alle email ricevute, a quelle inviate dall'agente e al suo spam.",
+          {
+            list: [
+              "**Domande dall'esterno**: a quelle semplici l'agente risponde da solo. Quando una risposta usa qualcosa di interno allo spazio di lavoro, una persona legge prima l'email per intero, e l'email parte solo con la sua approvazione. Questo vale anche per un agente impostato su **Non chiedere mai**. Con **Chiedere sempre**, ogni email aspetta un'approvazione.",
+              "**Un agente privato** risponde a persone esterne solo nelle conversazioni che ha iniziato lui. Le altre email aspettano senza risposta in **Email**, e una riga nella posta in arrivo di chi decide per l'agente lo segnala, senza notifiche sul suo telefono.",
+              "**Disattivarla**: **Impostazioni email** in quella pagina, o **Impostazioni\u00a0›\u00a0Email degli agenti** per più agenti insieme. Chi scrive non viene avvisato, e ciò che arriva mentre è disattivata non viene conservato. Per continuare a leggere le email senza che l'agente risponda a persone esterne, lascia l'email attiva e cambia **Chi può scrivergli**.",
+              "**L'indirizzo resta lo stesso** quando l'agente o lo spazio di lavoro cambia nome. Solo un dominio tuo dà nuovi indirizzi agli agenti (**Impostazioni\u00a0›\u00a0Email degli agenti**, per gli amministratori), e quelli vecchi continuano a ricevere email.",
+            ],
+          },
         ],
       },
       {
