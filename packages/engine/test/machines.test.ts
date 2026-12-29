@@ -85,6 +85,7 @@ import {
   shownMaintenance,
   shownMoving,
   shownReconnecting,
+  stopHeldTurn,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
   TurnLeftError,
@@ -120,7 +121,7 @@ function pair(actorId = f.owner.id, name = "Build box", exec = true) {
 type Request = Extract<ServerFrame, { type: "request" }>;
 
 /** A `brain.turn` request (the fake runner never answers it by itself). */
-const brainTurn = (runId = crypto.randomUUID()) => ({
+const brainTurn = (runId: string = crypto.randomUUID()) => ({
   op: "brain.turn" as const,
   runId,
   kind: "claude_code" as const,
@@ -2092,6 +2093,60 @@ describe("tools on a connected machine", () => {
     return outcome.output;
   };
 
+  test("the Claude Code session id comes in the turn, never in run_code's description, so tools match across conversations", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const hub = f.machineHub as MachineHub;
+    await grantScopes(f.db, f.org.id, f.agent.id, SANDBOX);
+    const paired = await pair();
+    await fakeRunner(hub).hello(paired.token);
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, paired.machineId);
+    const asking = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev oi",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const firstNotes = f.provider.calls.at(-1)?.request.notes?.text ?? "";
+    const following = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev e na thread?",
+      threadId: asking.id,
+    });
+    await drainOutbox(f.db, f.handlers);
+    const secondNotes = f.provider.calls.at(-1)?.request.notes?.text ?? "";
+    const runOf = async (triggerMessageId: string) => {
+      const [run] = await f.db
+        .select()
+        .from(schema.agentRuns)
+        .where(eq(schema.agentRuns.triggerMessageId, triggerMessageId));
+      if (!run) throw new Error("no run");
+      return run;
+    };
+    const first = await runOf(asking.id);
+    const second = await runOf(following.id);
+    // Flat in the channel: the conversation is the channel, stable across messages and across both runs' tools.
+    const listedFor = async (run: typeof first) =>
+      (
+        await f.tools?.list({
+          db: f.db,
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          runId: run.id,
+          channelId: run.channelId,
+          threadRootId: run.threadRootId,
+          triggerMessageId: run.triggerMessageId,
+          replyInThread: run.replyInThread,
+        })
+      )?.find((t) => t.name === "run_code");
+    const one = await listedFor(first);
+    const two = await listedFor(second);
+    expect(one?.description).toContain('claude -p --session-id <id> "<task>"');
+    expect(one?.description).toBe(two?.description);
+    expect(one?.description).not.toContain(f.general.id);
+    expect(one?.description).not.toContain(asking.id);
+    // f.handlers runs without `deps.machines`: the turn block follows the run_code it actually listed, not a
+    // separate status lookup.
+    expect(firstNotes).toContain(`## Claude Code session\n\`${f.general.id}\``);
+    expect(secondNotes).toContain(`## Claude Code session\n\`${asking.id}\``);
+  });
+
   test("run_code, files and upload_file go to the machine; offline is explained", async () => {
     f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
     const hub = f.machineHub as MachineHub;
@@ -2129,9 +2184,11 @@ describe("tools on a connected machine", () => {
     const listed = await f.tools?.list(ctx);
     const runCode = listed?.find((t) => t.name === "run_code");
     expect(runCode?.description).toContain('connected computer "Build box"');
-    // Claude Code keeps one session per conversation, and connected computers allow an hour.
-    expect(runCode?.description).toContain(`claude -p --session-id ${ctx.threadRootId}`);
-    expect(runCode?.description).toContain(`claude -p --resume ${ctx.threadRootId}`);
+    // Claude Code keeps one session per conversation, and connected computers allow an hour. The id itself stays
+    // out of the description, so the tools are the same in every conversation (ADR 0050).
+    expect(runCode?.description).toContain('claude -p --session-id <id> "<task>"');
+    expect(runCode?.description).toContain('claude -p --resume <id> "<follow-up>"');
+    expect(runCode?.description).not.toContain(ctx.threadRootId);
     expect(runCode?.description).toContain("at most 3600 s");
     expect(runCode?.inputSchema).toMatchObject({ properties: { timeout_seconds: { maximum: 3600 } } });
 
@@ -3815,6 +3872,79 @@ describe("a command whose computer dropped mid-way (HELD_EXEC_PROTOCOL)", () => 
     // Nobody is left to take it over: it ends with the link.
     expect(last.sent).toContainEqual({ type: "cancel", id: c.asks.at(-1)?.id as string });
   }, 20_000);
+
+  test("a turn nobody wants any more: its stop reaches the computer once it is back, paused too, from the process with the link and from another", async () => {
+    const c = await computer();
+    const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+    hubs.push(worker);
+    for (const hub of [c.hub, worker]) {
+      const runId = crypto.randomUUID();
+      const told = stopHeldTurn(hub, c.id, runId, 10_000);
+      const runner = await c.link(c.hub, HELD_EXEC_PROTOCOL, { paused: { paused: true, until: null } });
+      const stops = () => runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn");
+      await until(() => stops().length === 1, "the stop");
+      expect(stops()[0]).toMatchObject({ runId, reattach: "stop" });
+      await runner.frame({
+        type: "result",
+        id: stops()[0]?.id,
+        ok: false,
+        error: { code: "internal", message: "Canceled" },
+      });
+      await told;
+      expect(stops()).toHaveLength(1);
+      await runner.disconnect();
+    }
+  }, 20_000);
+
+  test("before: a turn canceled over a link that was dead already worked on there; now the computer, back, is told, never of a paused one", async () => {
+    const c = await computer();
+    const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+    hubs.push(worker);
+    const turns = (runner: Awaited<ReturnType<typeof c.link>>) =>
+      runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn") as Request[];
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "hi",
+    });
+    for (const hub of [c.hub, worker])
+      for (const how of ["lost", "heard", "paused"] as const) {
+        const [row] = await f.db
+          .insert(schema.agentRuns)
+          .values({
+            orgId: f.org.id,
+            agentId: f.agent.id,
+            channelId: f.general.id,
+            threadRootId: message.id,
+            triggerMessageId: message.id,
+            trigger: "mention",
+            hop: 1,
+            status: how === "paused" ? "waiting_input" : "canceled",
+          })
+          .returning();
+        const first = await c.link();
+        const stop = new AbortController();
+        const turn = brainTurn(row?.id);
+        const run = said(hub.call(c.id, turn, { signal: stop.signal }));
+        await until(() => turns(first).length === 1, "the turn");
+        stop.abort(new Error("run canceled"));
+        expect(await run).toBe("canceled");
+        const id = turns(first)[0]?.id;
+        await until(() => first.sent.some((s) => s.type === "cancel" && s.id === id), "the cancel");
+        const canceled = { ok: false as const, error: { code: "internal", message: "Canceled" } };
+        // Its runner answers a cancel it heard.
+        if (how === "heard") await first.frame({ type: "result", id, ...canceled });
+        await first.disconnect({ code: 1006, reason: "" });
+        const second = await c.link();
+        if (how === "lost") await until(() => turns(second).length === 1, "the stop");
+        else await Bun.sleep(1_500);
+        expect(turns(second).map((r) => r.op === "brain.turn" && [r.runId, r.reattach])).toEqual(
+          how === "lost" ? [[turn.runId, "stop"]] : [],
+        );
+        // Unanswered, it would be asked again over the next link.
+        for (const ask of turns(second)) await second.frame({ type: "result", id: ask.id, ...canceled });
+        await second.disconnect();
+        await f.db.delete(schema.agentRuns).where(eq(schema.agentRuns.id, turn.runId));
+      }
+  }, 25_000);
 
   test("canceled while the link is down: canceled at once, and the computer, back by itself, is told to stop it", async () => {
     const c = await computer();
