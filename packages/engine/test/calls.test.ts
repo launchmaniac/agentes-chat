@@ -1665,6 +1665,25 @@ test("a line cut short and a raised hand stay marked in the transcript, and read
   expect(lines.map(markedLine)).toEqual(["[raised a hand]", "The deploy failed because [cut off]", "Wait."]);
 });
 
+test("a transcript's line with a NUL is kept, and the lines beside it", async () => {
+  const room = await channel("nul-room");
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  const line = { speaker: `u:${f.owner.id}`, lang: "en" };
+  await applyVoiceEvents(calls, [
+    {
+      id: "n1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { ...line, startMs: 0, endMs: 500, text: "Is it\0 up?" },
+        { ...line, startMs: 600, endMs: 900, text: "It is." },
+      ],
+    },
+  ]);
+  expect((await callTranscript(f.db, f.org.id, call.id)).map((l) => l.text)).toEqual(["Is it\ufffd up?", "It is."]);
+});
+
 test("the recap: the right hand posts the card once, and Make tasks makes them once, in the call's channel", async () => {
   const room = await channel("recap-room");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
@@ -1932,7 +1951,8 @@ test("each thing in the recap names the line it comes from: its time is that lin
     chunks: [
       JSON.stringify({
         actionItems: [
-          { at: "4:05-4:09", text: "Fix the export button", owner: null, due: null },
+          // No such day: the item stays, its date goes.
+          { at: "4:05-4:09", text: "Fix the export button", owner: null, due: "2026-02-31" },
           { at: "9:59", text: "Look into the slow sign-in", owner: null, due: null },
           { at: "", text: "Check the import", owner: null, due: null },
         ],
@@ -1957,7 +1977,7 @@ test("each thing in the recap names the line it comes from: its time is that lin
     .where(eq(schema.messages.id, messageId as string));
   const card = callRecapOf(posted?.meta as Record<string, unknown>);
   expect(card?.sections.map((s) => s.atMs)).toEqual([2_300, 245_300, 3_723_900, null]);
-  expect(card?.actionItems.map((i) => i.text)).toEqual(["Fix the export button"]);
+  expect(card?.actionItems.map((i) => [i.text, i.due])).toEqual([["Fix the export button", null]]);
   expect(card?.decisions).toEqual(["Release on Friday"]);
 });
 
