@@ -156,6 +156,7 @@ import { onMissionTaskEnded, syncMissionFiles } from "./mission-sync";
 import { afterMachineTaskEnded, afterMissionRunEnded, startQueuedMissionTasks } from "./mission-worktree";
 import { type MissionDeps, missionOfThread, missionRole, reactivateMission } from "./missions";
 import { KEEP_GOING_JOB, keepMissionGoing, type MissionEngine } from "./missions-engine";
+import { MISSIONS_RETIRED } from "./missions-retired";
 import { NO_INTERNET_NOTICE_JOB, noticeAgentsNoInternet } from "./no-internet-notice";
 import { notifyAudienceNarrowed, notifyMessage } from "./notification-producers";
 import { followPostedOffer, OFFER_CARD_FOLLOW_JOB, postDueOffers } from "./offer-cards";
@@ -175,12 +176,14 @@ import {
 } from "./product-events";
 import { deliverPush, deliverRingOver } from "./push";
 import { reachOf, settleReach } from "./reach";
+import { ROUTE_AGAIN_JOB } from "./reply-policy";
 import { routineCreatorOf } from "./requester";
 import { considerCard, RIGHT_HAND_DECIDE_JOB } from "./right-hand-approvals";
 import { lodiLaneHandlers } from "./right-hand-lanes";
 import {
   createLlmRouterStrategy,
   DEFAULT_ROUTER_POLICY,
+  passesOn,
   type RouterDeps,
   type RouterStrategy,
   routeMessage,
@@ -195,6 +198,7 @@ import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
 import type { ServerCalls } from "./server-id";
+import { runSkillOpinion, SKILL_CHECK_JOB, SKILL_OPINION_JOB, settleSkillChange } from "./skill-changes";
 import { describeSkill, SKILL_DESCRIBE_JOB } from "./skill-library";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
 import type { SkillDeps } from "./skills";
@@ -675,7 +679,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   async function routePersonMessage(
     message: Message,
     where: Awaited<ReturnType<typeof getChannelCached>>,
-    released?: { except: string[] },
+    options: Parameters<typeof routeMessage>[2] = {},
   ) {
     const input = { orgId: message.orgId, messageId: message.id };
     const routed = (
@@ -685,6 +689,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       reason?: string,
       intent?: ConnectIntent,
       decidedBy?: DecidedBy,
+      request?: true,
     ) =>
       publishRouted(deps.pubsub, message, {
         strategy,
@@ -692,6 +697,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         runs,
         ...(reason ? { reason } : {}),
         ...(decidedBy ? { decidedBy } : {}),
+        ...(request ? { request } : {}),
         ...intent,
       });
     if (where?.kind === "dm") {
@@ -711,7 +717,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         if (role !== "owner" && role !== "decide") return routed("none", [], [], "mission_read_only");
       }
     }
-    const res = await routeMessage(routing, input, released ? { ...released, forSomeoneElse: true } : {});
+    const res = await routeMessage(routing, input, options);
     // Continued: the person's next message carries the decision, and its receipt.
     if (res.skipped === "already_routed" || res.skipped === "continued") return;
     // Nobody can think: what the person asks for may be to connect an AI (Jev reads it), for the Connect step.
@@ -722,7 +728,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         : await aiConnectIntent(deps.context?.judge, { orgId: message.orgId, text: message.body });
       return routed("none", [], [], NO_AI, intent);
     }
-    await routed(res.seenBy ? "router" : "none", res.seenBy ?? [], res.runs, res.reason, undefined, res.decidedBy);
+    // Read again with nobody left to ask: its receipt stays as it was.
+    if (options.passed && !res.seenBy) return;
+    await routed(
+      res.seenBy ? "router" : "none",
+      res.seenBy ?? [],
+      res.runs,
+      res.reason,
+      undefined,
+      res.decidedBy,
+      res.request,
+    );
   }
 
   const handlers: JobHandlers = {
@@ -955,7 +971,18 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (Array.isArray(message.meta.steeredRunIds)) return;
       // Never back to the agent whose task it left, and no agent by a rule: only one the router's step picks.
       const except = typeof job.payload.agentId === "string" ? [job.payload.agentId] : [];
-      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), { except });
+      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), {
+        except,
+        forSomeoneElse: true,
+      });
+    },
+    // Every agent the router gave a person's message to passed: read once more without them (ADR 0013 addendum).
+    [ROUTE_AGAIN_JOB]: async (job) => {
+      const message = await getMessage(deps.db, orgOf(job), String(job.payload.messageId));
+      if (!message || message.deletedAt || message.authorType !== "person") return;
+      const passed = await passesOn(deps.db, message);
+      if (!passed) return;
+      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), { passed });
     },
     "agent_run.execute": async (job, ctx) => {
       // Counted per run (statements per stage go into the run profile).
@@ -1477,7 +1504,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await checkMissionDone(missions, String(job.payload.missionId), Number(job.payload.attempt ?? 0) || 0);
     },
     // A mission run ended a while ago: with plan items open and nothing waiting on a person, the work goes on.
+    // Queued before missions were retired, it wakes nobody.
     [KEEP_GOING_JOB]: async (job) => {
+      if (MISSIONS_RETIRED) return;
       await keepMissionGoing(missions, String(job.payload.missionId));
     },
     // The person at a connected computer answered an agent's folder request (ADR 0036 §8): the agent wakes.
@@ -1674,6 +1703,19 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (!deps.context) return;
       await describeSkill(deps.context, orgOf(job), String(job.payload.skillId));
       await publishAgentsChanged(deps.pubsub, orgOf(job));
+    },
+    // A change to a skill whose evaluation its save didn't wait for, or a suggestion's (ADR 0348).
+    [SKILL_CHECK_JOB]: async (job) => {
+      const skills = { ...deps.skills, db: deps.db, pubsub: deps.pubsub, context: deps.context };
+      await settleSkillChange(skills, orgOf(job), String(job.payload.changeId), {
+        outside: job.payload.outside === true,
+        readOutside: job.payload.readOutside === true,
+      });
+    },
+    // An agent reads a change that waits, asked by who decides it (ADR 0348 §4).
+    [SKILL_OPINION_JOB]: async (job) => {
+      const skills = { ...deps.skills, db: deps.db, pubsub: deps.pubsub, context: deps.context };
+      await runSkillOpinion(skills, orgOf(job), String(job.payload.changeId), String(job.payload.agentId));
     },
     // A workspace's skills that update by themselves from their links, once a day.
     [SKILL_UPDATES_JOB]: async (job) => {

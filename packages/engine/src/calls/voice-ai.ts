@@ -55,6 +55,7 @@ import { tellSurfaceMeeting } from "../surfaces/deliveries";
 import { validateJson } from "../tools/json-schema";
 import { agentBudgetState, withEffectiveBudget } from "../usage";
 import { CALL_AI_JOB, type CallsDeps, callsOnOwnAi, outsideMeetingOf, publishCall } from "./calls";
+import { visitedPerson } from "./seats";
 import type { CallAgentAi, CallAiCode } from "./types";
 import {
   namedAgents,
@@ -1394,6 +1395,8 @@ async function decider(deps: VoiceAiDeps, call: CallRow) {
     if (!agentId || gone(call.id, agentId)) continue;
     const s = seenOf(call.id, agentId);
     if (s.deciding.until > Date.now()) continue;
+    // It would read lines from before it came in.
+    if (await visitedPerson(db, call.id, agentId)) continue;
     closeStale(s, call);
     const by = meeting ? meeting.byUserId : invitedByUserId;
     const ai = await voiceAi(deps, call, agentId, by).catch(() => null);
@@ -1453,9 +1456,10 @@ export async function decideOnOwnAi(
       once: true,
     });
   });
+  const byRule = async () => whoByRule(input, !!(await outsideMeetingOf(deps.db, call)));
   const decided = async () => {
     const by = await decider(deps, call);
-    if (!by || signal.aborted) return whoByRule(input);
+    if (!by || signal.aborted) return byRule();
     const { s, ai } = by;
     const startedAt = Date.now();
     const passOver = (ms: number) => {
@@ -1474,14 +1478,14 @@ export async function decideOnOwnAi(
         s.deciding.missedAt = Date.now();
         missed();
       }
-      return whoByRule(input);
+      return byRule();
     }
     if ("failed" in told) {
       const { code } = told.failed;
       if (ai.on === "computer")
         noteModelRefusal(ai.plan.kind, ai.plan as Pick<BrainTurn, "model" | "session" | "account">, told.failed);
       passOver(code === "busy" || code === "machine_offline" ? CALL_READY_EVERY_MS : REFUSED_MS);
-      return { ...whoByRule(input), failed: code };
+      return { ...(await byRule()), failed: code };
     }
     const aside = parseAside(told.text);
     const answer = aside ? [] : parseWho(told.text, keys);
