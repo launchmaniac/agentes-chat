@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 127;
+export const MACHINE_PROTOCOL_VERSION = 129;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1186,6 +1186,20 @@ export const HELD_EXEC_PROTOCOL = 126;
  * that one command and deletes it after. An older runner would put the file in a variable, so it never gets one.
  */
 export const CERTIFICATE_PROTOCOL = 127;
+/**
+ * From this protocol on, Codex answers in a call from a process that stays open between answers, as Claude Code does
+ * from `VOICE_BRAIN_PROTOCOL` on: `brain.warm` with `voice` opens it, and it can decide who answers (`voice.yields`).
+ * Where this computer's Codex can't, `brain.warm` says it isn't open and an answer says `cold: "exec"`. An older runner
+ * starts Codex for each answer and opens nothing.
+ */
+export const VOICE_CODEX_PROTOCOL = 128;
+/**
+ * Cursor turns on Windows (ADR 0114 §4). Cursor's own sandbox doesn't exist there, so a turn runs under Cursor's
+ * permission rules instead: edits in the turn's folder, no shell of its own, commands through our tools. A Windows
+ * runner before it starts every `work` and chat turn with that sandbox, which ends them at once, so the server reads it
+ * as too old for Cursor there.
+ */
+export const CURSOR_WINDOWS_PROTOCOL = 129;
 /** A form summary's bounds: its fields, its submit controls and one label, in characters. */
 export const CAPTCHA_FORM_LIMITS = { fields: 24, submits: 8, label: 120 } as const;
 /** The most UTF-8 bytes one serialized CAPTCHA challenge takes. */
