@@ -117,7 +117,7 @@ import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
 import { TypeBar } from "../browser/parts";
 import { useFinishHandoff } from "../browser/useFinishHandoff";
-import { useNoCallBar } from "../calls/bar";
+import { useNoTopBar } from "../calls/bar";
 import { holdFullSize } from "../calls/session";
 import { AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { mayStopRun } from "../chat/logic";
@@ -254,7 +254,7 @@ export function AgentScreen({
   const inControl = mode === "control";
   const sideways = useSideways(inControl);
   const wide = sideways.wide;
-  useNoCallBar(wide);
+  useNoTopBar(wide);
   // Under another page (the call's own, answered over it) nobody looks at it: the phone may be at the ear.
   const inFront = useIsFocused();
   useEffect(() => (inFront ? holdFullSize() : undefined), [inFront]);
@@ -425,7 +425,9 @@ export function AgentScreen({
   const dock = inControl ? (
     <>
       <DockIcon icon="keyboard" label={t("desktop.keyboard.label")} onPress={() => setTyping("screen")} />
-      <DockIcon icon="expand" label={t("agentComputer.phone.turn")} onPress={sideways.lieDown} />
+      {sideways.turns ? (
+        <DockIcon icon="expand" label={t("agentComputer.phone.turn")} onPress={sideways.lieDown} />
+      ) : null}
       {ask ? <DockIcon icon="x" label={t("mobile.browser.live.couldnt")} onPress={couldnt} /> : null}
       <DockIcon icon="compose" label={t("browser.inCard.addNote")} onPress={leaveNote} />
       <DockRule />

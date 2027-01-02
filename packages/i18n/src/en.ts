@@ -470,7 +470,7 @@ export const en = {
     manage_credentials: {
       title: "AI keys",
       desc: "The API keys agents think with.",
-      short: "AI keys",
+      short: "manage AI keys",
     },
     edit_wiki: {
       title: "Edit the wiki",
@@ -500,12 +500,12 @@ export const en = {
     view_audit: {
       title: "See the audit log",
       desc: "Everything people and agents did, dated.",
-      short: "audit log",
+      short: "see the audit log",
     },
     configure: {
-      title: "Change name, logo and context",
-      desc: "What every agent knows about the workspace.",
-      short: "name and context",
+      title: "Configure the workspace",
+      desc: "General settings, agents' email, storage and devices.",
+      short: "configure the workspace",
     },
     manage_members: {
       title: "Manage people",
@@ -520,7 +520,7 @@ export const en = {
     manage_billing: {
       title: "Plan and billing",
       desc: "The plan, the card and the invoices.",
-      short: "billing",
+      short: "manage billing",
     },
   },
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Change, the desktop app's first screen). */
@@ -3895,7 +3895,7 @@ export const en = {
       thinks: "Thinks with your AI, or the workspace's",
       channels: "In channels, acts for whoever asked",
       /** Under the lines on the phone's profile: what the web's "For the whole workspace" group sets. */
-      shared: "Their name, instructions and tools are the same for everyone.",
+      shared: "The name and the workspace's instructions are the same for everyone.",
       model: "Model",
       message: "Message",
       configure: "Configure",
@@ -3965,6 +3965,35 @@ export const en = {
       groupMine: "Just for you",
       groupWorkspace: "For the whole workspace",
       groupAdmins: "admins only",
+    },
+    /**
+     * What a person tells their own right hand to always do: a row in "Just for you", the dialog (web) and screen (phone)
+     * it opens. `everyone*`: the workspace's instructions beside them, the same for each person's right hand.
+     */
+    instructions: {
+      mine: "Your instructions",
+      /** Under the row, always in sight. */
+      mineNote: "Only you see and change them",
+      help: "{{name}} follows these with you and nobody else, in your conversation and in channels.",
+      /** Behind the ⓘ: which wins over the workspace's. */
+      hint: "They decide how {{name}} answers and works for you. What the workspace forbids or keeps for approval still stands.",
+      new: "New instruction",
+      add: "Add",
+      /** The field one of them is changed in. */
+      edit: "Edit instruction",
+      /** Under the empty field. */
+      example: "For example: Answer me in short bullet points, with the next step first.",
+      empty: "None yet. You can also tell {{name}} in your conversation.",
+      added: "Added. {{name}} follows it from your next message.",
+      saved: "Instruction saved.",
+      removed: "Instruction removed.",
+      everyone: "Instructions for everyone",
+      /** Under that row, and over the text on its tab. */
+      everyoneNote: "Everyone's {{name}} here follows them",
+      everyoneEmpty: "No instructions for everyone yet.",
+      everyoneHint: "Only admins change these. What you want just for yourself goes in your own instructions.",
+      everyoneHintPersonal:
+        "Only the people who run this space change these. What you want just for yourself goes in your own instructions.",
     },
     /** The tool servers of the viewer's own right hand, a row in "Just for you" (its title: `agentPage.toolServers.title`). */
     servers: {
@@ -5300,8 +5329,10 @@ export const en = {
       ai: "AI agent at {{workspace}}",
       title: "Signature",
       of: "{{name}}'s signature",
-      /** The same for all of the workspace's agents at once. */
-      everyones: "Every agent's signature",
+      /** What an agent signs with until it has its own: a card of the workspace's settings, and the editor it opens. */
+      everyones: "Default signature",
+      /** Behind its ⓘ: where one agent's is, `agentPage.tabs.email` then `agentEmail.settings`. */
+      everyonesHelp: "To change just one agent's signature, open Email on their page, then Email settings.",
       /** Which of the three it is: three tabs side by side, and a line in the settings. */
       made: "Made for {{name}}",
       /** The first tab again: for an agent whose name is too long to stand in it, and for all of them at once. */
@@ -5309,9 +5340,8 @@ export const en = {
       madeEach: "Made for each agent",
       picture: "Your picture",
       text: "Text only",
-      /** The same line when the agent has none of its own, and when the workspace lets none have one. */
+      /** The same line when the agent has none of its own. */
       workspaces: "The workspace's",
-      locked: "The workspace uses one for every agent",
       /** The end of a made-up email the signature is shown under. */
       sample: "Thursday at 10:00 works for us. The chairs arrive the day before.",
       /** What is behind the agent in the picture made for it. */
@@ -5332,10 +5362,8 @@ export const en = {
       /** Leaves the agent's own for the workspace's, then what the toast says. */
       follow: "Use the workspace's",
       follows: "{{name}} signs as the workspace does",
-      /** Settings, Workspace, Agents' email: what comes after is `madeForIt`, `picture` or `text`. */
-      everyone: "Every agent signs with",
+      /** The phone's row under `everyones`, where the web's card has only its pictures; or `picture` or `text`. */
       madeForIt: "A picture made for each agent",
-      ownAllowed: "Agents can have their own",
     },
     /** After the agent's @ changed. */
     addressStays: "{{name}}'s email address stays {{address}}.",
@@ -9009,7 +9037,6 @@ export const en = {
       rules: "Rules people gave",
       rulesNote:
         "Each rule holds for whoever gave it, wherever the work comes from. Rules from the agent's owner or an admin hold for everyone.",
-      rulesNoteRightHand: "Rules you give in your DM hold only for you. Only you see them.",
       /** Who gave the rule and when ("From Ana · Nov 4"). */
       ruleBy: "From {{name}} · {{date}}",
       removeRule: "Remove",
@@ -20782,7 +20809,6 @@ export const en = {
         unsafe: "This could offend or harm someone, so it can't be in a signature. Change it to save.",
       },
       signatureUnchecked: "We couldn't check this right now, so nothing changed. Try again in a minute.",
-      signatureLocked: "This workspace uses one signature for every agent.",
     },
     /** A workspace's own domain for its agents' email (ADR 0333). */
     emailDomain: {
@@ -26877,11 +26903,9 @@ export const en = {
     renewsThen: "It goes on renewing on that date.",
     /** Opens the billing page where the renewal is canceled. */
     cancel: "Cancel the renewal",
-    /** With no date known, then `cancel`; on the phone, in the dialog that deletes the workspace. */
+    /** With no date known, then `cancel`. */
     warning:
       "Your plan stays yours and goes on renewing, unless you've canceled it or its last payment failed. You can use it in another workspace.",
-    /** On the phone, on the line of a workspace being deleted. */
-    deleting: "Your plan stays yours and goes on renewing. You can use it in another workspace.",
     /** In place of those lines when the last payment failed: deleting ends that plan at once. */
     late: "Your plan's last payment didn't go through, so it ends with this workspace.",
     /** Behind the ⓘ beside any of these lines but `late`. */

@@ -439,7 +439,7 @@
     "manage_credentials": {
       "title": "Chiavi IA",
       "desc": "Le chiavi API con cui pensano gli agenti.",
-      "short": "chiavi IA"
+      "short": "gestire le chiavi IA"
     },
     "edit_wiki": {
       "title": "Modificare il wiki",
@@ -469,12 +469,12 @@
     "view_audit": {
       "title": "Vedere il registro attività",
       "desc": "Tutto ciò che persone e agenti hanno fatto, con data.",
-      "short": "registro attività"
+      "short": "vedere il registro attività"
     },
     "configure": {
-      "title": "Cambiare nome, logo e contesto",
-      "desc": "Ciò che ogni agente sa dello spazio di lavoro.",
-      "short": "nome e contesto"
+      "title": "Configurare lo spazio di lavoro",
+      "desc": "Impostazioni generali, email degli agenti, archiviazione e dispositivi.",
+      "short": "configurare lo spazio di lavoro"
     },
     "manage_members": {
       "title": "Gestire le persone",
@@ -489,7 +489,7 @@
     "manage_billing": {
       "title": "Piano e fatturazione",
       "desc": "Il piano, la carta e le fatture.",
-      "short": "fatturazione"
+      "short": "gestire la fatturazione"
     }
   },
   "hosting": {
@@ -3516,7 +3516,7 @@
       "private": "La tua chat e la sua memoria restano tue",
       "thinks": "Pensa con la tua IA o con quella del workspace",
       "channels": "Nei canali agisce per chi l'ha chiesto",
-      "shared": "Nome, istruzioni e strumenti sono uguali per tutti.",
+      "shared": "Il nome e le istruzioni del workspace sono uguali per tutti.",
       "model": "Modello",
       "message": "Messaggio",
       "configure": "Configura",
@@ -3572,6 +3572,25 @@
       "groupMine": "Solo per te",
       "groupWorkspace": "Per tutto il workspace",
       "groupAdmins": "solo admin"
+    },
+    "instructions": {
+      "mine": "Le tue istruzioni",
+      "mineNote": "Solo tu le vedi e le cambi",
+      "help": "{{name}} le segue con te e con nessun altro, nella tua conversazione e nei canali.",
+      "hint": "Decidono come {{name}} ti risponde e lavora per te. Quello che il workspace vieta o lascia all'approvazione continua a valere.",
+      "new": "Nuova istruzione",
+      "add": "Aggiungi",
+      "edit": "Modifica istruzione",
+      "example": "Per esempio: Rispondimi per punti brevi, con il prossimo passo per primo.",
+      "empty": "Ancora nessuna. Puoi anche dirlo a {{name}} nella tua conversazione.",
+      "added": "Aggiunta. {{name}} la segue dal tuo prossimo messaggio.",
+      "saved": "Istruzione salvata.",
+      "removed": "Istruzione rimossa.",
+      "everyone": "Istruzioni per tutti",
+      "everyoneNote": "{{name}} le segue qui con tutti",
+      "everyoneEmpty": "Ancora nessuna istruzione per tutti.",
+      "everyoneHint": "Solo gli admin le cambiano. Quello che vuoi solo per te va nelle tue istruzioni.",
+      "everyoneHintPersonal": "Le cambia solo chi gestisce questo spazio. Quello che vuoi solo per te va nelle tue istruzioni."
     },
     "servers": {
       "hint": "La tua conversazione con {{name}} usa i server di strumenti degli agenti che ti rispondono, con le stesse chiavi e gli stessi limiti. Disattivane uno solo per te, o attivane uno del tuo computer.",
@@ -4710,14 +4729,14 @@
       "ai": "Agente IA presso {{workspace}}",
       "title": "Firma",
       "of": "Firma di {{name}}",
-      "everyones": "Firma di tutti gli agenti",
+      "everyones": "Firma predefinita",
+      "everyonesHelp": "Per cambiare solo quella di un agente, apri Email nella sua pagina, poi Impostazioni email.",
       "made": "Fatta per {{name}}",
       "madeOne": "Fatta per l'agente",
       "madeEach": "Fatta per ogni agente",
       "picture": "La tua immagine",
       "text": "Solo testo",
       "workspaces": "Quella dello spazio di lavoro",
-      "locked": "Lo spazio di lavoro ne usa una per tutti gli agenti",
       "sample": "Giovedì alle 10:00 per noi va bene. Le sedie arrivano il giorno prima.",
       "sky": {
         "color": "Il colore dell'agente",
@@ -4737,9 +4756,7 @@
       "use": "Usa questa immagine",
       "follow": "Usa quella dello spazio di lavoro",
       "follows": "{{name}} firma come lo spazio di lavoro",
-      "everyone": "Tutti gli agenti firmano con",
-      "madeForIt": "Un'immagine fatta per ogni agente",
-      "ownAllowed": "Un agente può avere la sua"
+      "madeForIt": "Un'immagine fatta per ogni agente"
     },
     "addressStays": "L'indirizzo email di {{name}} resta {{address}}.",
     "workspace": {
@@ -8137,7 +8154,6 @@
       "saved": "Salvato. Ora conta come verificato.",
       "rules": "Regole date dalle persone",
       "rulesNote": "Ogni regola vale per chi l'ha data, da dovunque arrivi la richiesta. Quelle del responsabile o di un admin valgono per tutti.",
-      "rulesNoteRightHand": "Le regole che dai nella tua DM valgono solo per te. Solo tu le vedi.",
       "ruleBy": "Da {{name}} · {{date}}",
       "removeRule": "Rimuovi",
       "ruleRemoved": "Regola rimossa. È in Archiviati se la rivuoi.",
@@ -19963,8 +19979,7 @@
         "link": "Una firma non può avere un indirizzo web, un indirizzo email, un numero di telefono o un codice QR. Toglilo per salvare.",
         "unsafe": "Potrebbe offendere o danneggiare qualcuno, quindi non può stare in una firma. Modificala per salvare."
       },
-      "signatureUnchecked": "Ora non siamo riusciti a controllare, quindi non è cambiato nulla. Riprova tra un minuto.",
-      "signatureLocked": "Questo spazio di lavoro usa una sola firma per tutti gli agenti."
+      "signatureUnchecked": "Ora non siamo riusciti a controllare, quindi non è cambiato nulla. Riprova tra un minuto."
     },
     "emailDomain": {
       "invalid": "Scrivi un tuo dominio, come example.com.",
@@ -25373,7 +25388,6 @@
     "renewsThen": "Continua a rinnovarsi in quella data.",
     "cancel": "Annulla il rinnovo",
     "warning": "Il tuo piano resta tuo e continua a rinnovarsi, salvo che tu l'abbia disdetto o che l'ultimo pagamento sia fallito. Puoi usarlo in un altro spazio di lavoro.",
-    "deleting": "Il tuo piano resta tuo e continua a rinnovarsi. Puoi usarlo in un altro spazio di lavoro.",
     "late": "L'ultimo pagamento del tuo piano non è andato a buon fine, quindi termina con questo spazio di lavoro.",
     "how": "Può passare a un altro spazio di lavoro che gestisci e che non ha un piano, con la stessa carta, il periodo già pagato e il rinnovo, se è ancora attivo. Ora non viene addebitato nulla e nulla viene rimborsato.",
     "button": "Sposta il mio piano in {{name}}",

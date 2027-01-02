@@ -62,6 +62,7 @@ import type { ForwardPlace } from "../lib/forward";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
+import { ownInstructions } from "../lib/memories";
 import { lostForward, wordsGone } from "../lib/message-changes";
 import { noAiCardOf } from "../lib/no-ai";
 import {
@@ -1256,20 +1257,35 @@ export function useRestoreWorkspace(orgId: string) {
   });
 }
 
+/** How long a move asked for is said to be on its way: with the plan still here after it, it was refused. */
+const PLAN_MOVES_MS = 10 * 60_000;
+
 /**
  * Its payer's move of the workspace's plan to another workspace of theirs (ADR 0079): where it can go
  * (`planMoveTargets`, none for anyone else), `start` for one of them (`onError` where no toast says a refusal by
- * itself), and once asked, the name of the workspace it is on its way to. The billing service moves it within a minute.
+ * itself), and once asked, the name of the workspace it is on its way to (`movedTo`). The billing service moves it
+ * within a minute, and nothing else says so meanwhile: it is kept in the cache, for every part of the app that names
+ * the plan, until `GET /me` says that this person doesn't pay here anymore.
  */
 export function usePlanMove(orgId: string) {
   const api = useApi();
+  const qc = useQueryClient();
   const orgs = useMe().data?.organizations ?? [];
   const from = orgs.find((o) => o.id === orgId);
   const targets = from ? planMoveTargets(orgs, from) : [];
-  const move = useMutation({ mutationFn: (to: string) => api.orgs.movePlan(orgId, to) });
-  const [movedTo, setMovedTo] = useState<string | null>(null);
-  const start = (to: Pick<OrgSummary, "id" | "name">, onError?: (error: Error) => void) =>
-    move.mutate(to.id, { onSuccess: () => setMovedTo(to.name), onError });
+  // Only listens: the move itself writes it.
+  const asked = useQuery<string | null>({ queryKey: keys.planMove(orgId), queryFn: () => null, enabled: false });
+  const going = from?.paysPlan && asked.data && Date.now() - asked.dataUpdatedAt < PLAN_MOVES_MS ? asked.data : null;
+  const movedTo = orgs.find((o) => o.id === going)?.name ?? null;
+  const move = useMutation({
+    mutationFn: (to: string) => api.orgs.movePlan(orgId, to),
+    onSuccess: (_, to) => {
+      qc.setQueryData<string | null>(keys.planMove(orgId), to);
+      // The plan that left that workspace earlier is on its way back to it.
+      qc.setQueryData<string | null>(keys.planMove(to), null);
+    },
+  });
+  const start = (to: Pick<OrgSummary, "id">, onError?: (error: Error) => void) => move.mutate(to.id, { onError });
   return { targets, move, movedTo, start };
 }
 export type PlanMove = ReturnType<typeof usePlanMove>;
@@ -7243,6 +7259,21 @@ export function useForgetRightHandLearned(orgId: string, agentId: string) {
       void qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) });
     },
   });
+}
+
+/** The viewer's own instructions to their right hand: what `ownInstructions` finds in its memories, and adding one. */
+export function useOwnInstructions(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const memory = useMemory(orgId, agentId);
+  const add = useMutation({
+    mutationFn: (text: string) => api.memory.addOwnInstruction(orgId, text),
+    onSuccess: (saved) => {
+      qc.setQueryData<Memory[]>(keys.memory(orgId, agentId), (list) => list && [saved, ...list]);
+      void qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) });
+    },
+  });
+  return { memory, list: memory.data && ownInstructions(memory.data), add };
 }
 
 /** The agent's notebook in its Memória tab (ADR 0167, addendum of 2026-12-02). */

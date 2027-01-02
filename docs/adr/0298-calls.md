@@ -66,8 +66,8 @@ declines or the ring is over anywhere; a browser gets it once. It is kept for a 
 ends (`ttlSeconds`, which the push relay passes on). The open phone app vibrates and sounds for as long as its ring
 screen is up. Only someone who may be in the conversation rings: a DM's own people, a channel's members, or someone the
 caller may add to the channel (its creator or an admin), who is added first (else 403 `call.person_not_member`). Someone
-who declined or missed it can be rung again, each ring with its own 45 s. An iPhone's native call screens (the system's
-incoming call UI and call list) are not used yet: they need a VoIP push token per device.
+who declined or missed it can be rung again, each ring with its own 45 s. An iPhone built for it rings as a phone call
+does, by one push to its system, and keeps the call in the Phone app's list (ADR 0355).
 
 **One ring, one id.** A ring is its `call_incoming` row: written first, then announced, and its push carries the same id.
 It is said to the person, not to the workspace (`call.ring` on their own topic, with the names an app needs to draw it),
@@ -232,16 +232,18 @@ sound is closed. Its clock counts from this phone's connection, or from the pick
 over every page with the call's name, its clock, the microphone and Leave; a tap opens the call. The pages are laid
 out under it, native bars too, as under a taller status bar (`CallTop`): once around the workspace's own pages, and
 once around the whole app for the sign-in, the first run, an invitation or a suspended workspace. A sheet, the call's
-page among them, comes over it, and slides shown or a computer lying down have the screen to themselves
-(`useNoCallBar`). There is one call page at most (`page.ts`): every way to a call, a link or a notification too, finds
-the one that is up, or on its way, and shows the call in it, and a second ring waits for the first. One on its way out
-takes no call: the next one opens a page of its own. The app has no screens yet as a call's link starts it: another call
-asked for then shows in the page they bring, or opens once they are up. One other person or agent fills the page, their
-face, name and state where the ring had them (`RingPage`, `RingScene`), so answering or unlocking the phone moves
-nothing. An agent's room isn't drawn there, as a phone held upright has no place for it; from two others on everybody
-has a tile, agents in their rooms. A person's camera is the whole page. The screen stays on only with a camera or a
-shared screen to watch. A call that ends keeps that page: the same sky and face where they were, why under the name, and
-Close, Try again, Call again or Join here where its controls stood. An ordinary end closes by itself after 3 seconds.
+page among them, comes over it, and slides shown or a computer lying down have the screen to themselves (`useNoTopBar`).
+The band of a dropped connection (`ReconnectBand.tsx`) makes its room the same way (`UnderBar`), under the call's bar
+while both are up. A window of its own over the two (`PhoneLive`) takes that window's measures, never the page's. There
+is one call page at most (`page.ts`): every way to a call, a link or a notification too, finds the one that is up, or on
+its way, and shows the call in it, and a second ring waits for the first. One on its way out takes no call: the next one
+opens a page of its own. The app has no screens yet as a call's link starts it: another call asked for then shows in the
+page they bring, or opens once they are up. One other person or agent fills the page, their face, name and state where
+the ring had them (`RingPage`, `RingScene`), so answering or unlocking the phone moves nothing. An agent's room isn't
+drawn there, as a phone held upright has no place for it; from two others on everybody has a tile, agents in their
+rooms. A person's camera is the whole page. The screen stays on only with a camera or a shared screen to watch. A call
+that ends keeps that page: the same sky and face where they were, why under the name, and Close, Try again, Call again
+or Join here where its controls stood. An ordinary end closes by itself after 3 seconds.
 
 **On the web and in the desktop app** a browser is one device: a ring answered, declined or silenced in one tab ends in
 all of them and never starts again there, a reload included (`call-rings.ts` in `packages/client`, `ringsOver` in

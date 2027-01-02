@@ -21,7 +21,7 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { goBack } from "@/ui/navigation";
-import { useNoCallBar } from "../../calls/bar";
+import { useNoTopBar } from "../../calls/bar";
 import { holdFullSize } from "../../calls/session";
 import { useSideways } from "../../computer/useSideways";
 import { liveClosed } from "../logic";
@@ -47,18 +47,19 @@ export function ShowScreen({ id, at, follow }: { id: string; at: string | null; 
   const sideways = useSideways(true);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  useNoCallBar(true);
+  useNoTopBar(true);
   // Under another page (the call's own, answered over it) nobody looks at it: the phone may be at the ear.
   const inFront = useIsFocused();
   useEffect(() => (inFront ? holdFullSize() : undefined), [inFront]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the screen opens.
   useEffect(() => {
-    sideways.lieDown();
+    if (sideways.turns) sideways.lieDown();
   }, []);
   const ready = !closed && live.room && live.loaded ? live.room : null;
   return (
     <View style={styles.screen}>
-      <StatusBar hidden animated style="light" />
+      {/* At once: with an animation, an iPhone lays the slides out inside it, and they flew in over white. */}
+      {inFront ? <StatusBar hidden style="light" /> : null}
       {ready ? (
         <Show room={ready} fileId={id} at={at} follow={follow} sideways={sideways} />
       ) : (
@@ -287,11 +288,15 @@ function Show({
           <Text variant="subhead" style={styles.count}>
             {presenter ? "" : t("live.slides.present.count", { n: index + 1, total: shown.length })}
           </Text>
-          <Round
-            icon="swap"
-            label={sideways.wide ? t("mobile.live.show.upright") : t("mobile.live.show.sideways")}
-            onPress={sideways.wide ? sideways.standUp : sideways.lieDown}
-          />
+          {sideways.turns ? (
+            <Round
+              icon="swap"
+              label={sideways.wide ? t("mobile.live.show.upright") : t("mobile.live.show.sideways")}
+              onPress={sideways.wide ? sideways.standUp : sideways.lieDown}
+            />
+          ) : (
+            <View style={styles.beside} />
+          )}
         </View>
         {notes && current ? (
           <View style={[styles.notes, { paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }]}>
@@ -375,6 +380,8 @@ const styles = StyleSheet.create({
   middle: { alignItems: "center", justifyContent: "center", gap: 16 },
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", gap: 12 },
   count: { flex: 1, textAlign: "center", color: WHITE, fontVariant: ["tabular-nums"] },
+  /** As wide as the button across from it: the count stays in the middle. */
+  beside: { width: ROUND },
   bottom: {
     position: "absolute",
     left: 0,

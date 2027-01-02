@@ -88,7 +88,7 @@ export const ptBR = {
     device: "Reconectando… Sem internet",
     server: "Reconectando… Servidor sem resposta",
     signedOut: "Sua sessão terminou",
-    retry: "Tentar já",
+    retry: "Tentar agora",
     signIn: "Entrar",
   },
   roles: {
@@ -462,7 +462,7 @@ export const ptBR = {
     manage_credentials: {
       title: "Chaves de IA",
       desc: "As chaves de API que os agentes usam para pensar.",
-      short: "chaves de IA",
+      short: "gerenciar as chaves de IA",
     },
     edit_wiki: { title: "Editar a wiki", desc: "Criar e mudar páginas.", short: "editar a wiki" },
     upload_files: {
@@ -488,12 +488,12 @@ export const ptBR = {
     view_audit: {
       title: "Ver a auditoria",
       desc: "Tudo que pessoas e agentes fizeram, com data.",
-      short: "auditoria",
+      short: "ver a auditoria",
     },
     configure: {
-      title: "Mudar nome, logo e contexto",
-      desc: "O que todo agente sabe do workspace.",
-      short: "nome e contexto",
+      title: "Configurar o workspace",
+      desc: "Configurações gerais, e-mail dos agentes, armazenamento e dispositivos.",
+      short: "configurar o workspace",
     },
     manage_members: {
       title: "Gerenciar pessoas",
@@ -508,7 +508,7 @@ export const ptBR = {
     manage_billing: {
       title: "Plano e cobrança",
       desc: "O plano, o cartão e as faturas.",
-      short: "cobrança",
+      short: "gerenciar a cobrança",
     },
   },
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Trocar, the desktop app's first screen). */
@@ -3598,7 +3598,7 @@ export const ptBR = {
       private: "Sua conversa e memória ficam com você",
       thinks: "Pensa com a sua IA ou a do workspace",
       channels: "Nos canais, age por quem pediu",
-      shared: "Nome, instruções e ferramentas valem para todos.",
+      shared: "O nome e as instruções do workspace valem para todos.",
       model: "Modelo",
       message: "Mensagem",
       configure: "Configurar",
@@ -3677,6 +3677,32 @@ export const ptBR = {
       groupMine: "Só para você",
       groupWorkspace: "Para todo o workspace",
       groupAdmins: "só admins",
+    },
+    instructions: {
+      mine: "Suas instruções",
+      mineNote: "Só você vê e muda",
+      help: "O {{name}} segue estas instruções com você e com mais ninguém, na sua conversa e nos canais.",
+      help_female: "A {{name}} segue estas instruções com você e com mais ninguém, na sua conversa e nos canais.",
+      hint: "Elas decidem como o {{name}} responde e trabalha para você. O que o workspace proíbe ou deixa para aprovação continua valendo.",
+      hint_female:
+        "Elas decidem como a {{name}} responde e trabalha para você. O que o workspace proíbe ou deixa para aprovação continua valendo.",
+      new: "Nova instrução",
+      add: "Adicionar",
+      edit: "Editar instrução",
+      example: "Por exemplo: Responda em tópicos curtos, com o próximo passo primeiro.",
+      empty: "Nenhuma ainda. Você também pode dizer ao {{name}} na sua conversa.",
+      empty_female: "Nenhuma ainda. Você também pode dizer à {{name}} na sua conversa.",
+      added: "Adicionada. O {{name}} segue a partir da sua próxima mensagem.",
+      added_female: "Adicionada. A {{name}} segue a partir da sua próxima mensagem.",
+      saved: "Instrução salva.",
+      removed: "Instrução removida.",
+      everyone: "Instruções para todos",
+      everyoneNote: "O {{name}} de cada pessoa daqui segue",
+      everyoneNote_female: "A {{name}} de cada pessoa daqui segue",
+      everyoneEmpty: "Nenhuma instrução para todos ainda.",
+      everyoneHint: "Só admins mudam estas. O que você quer só para você vai nas suas próprias instruções.",
+      everyoneHintPersonal:
+        "Só quem cuida daqui muda estas. O que você quer só para você vai nas suas próprias instruções.",
     },
     servers: {
       hint: "Sua conversa com o {{name}} usa os servidores de ferramentas dos agentes que respondem a você, com as mesmas chaves e os mesmos limites. Desligue um só para você, ou ligue um do seu próprio computador.",
@@ -4961,14 +4987,15 @@ export const ptBR = {
       ai: "Agente de IA da {{workspace}}",
       title: "Assinatura",
       of: "Assinatura de {{name}}",
-      everyones: "Assinatura de todos os agentes",
+      everyones: "Assinatura padrão",
+      everyonesHelp:
+        "Para mudar a assinatura de um agente só, abra E-mail na página dele e depois Configurações de e-mail.",
       made: "Feita para {{name}}",
       madeOne: "Feita para o agente",
       madeEach: "Feita para cada agente",
       picture: "Sua imagem",
       text: "Só texto",
       workspaces: "A do workspace",
-      locked: "O workspace usa uma só para todos os agentes",
       sample: "Quinta às 10h está ótimo para nós. As cadeiras chegam na véspera.",
       sky: { color: "A cor do agente", light: "Claro", day: "Dia", night: "Noite" },
       line: "Sua linha",
@@ -4983,9 +5010,7 @@ export const ptBR = {
       use: "Usar esta imagem",
       follow: "Usar a do workspace",
       follows: "{{name}} assina como o workspace",
-      everyone: "Todos os agentes assinam com",
       madeForIt: "Uma imagem feita para cada agente",
-      ownAllowed: "Um agente pode ter a própria",
     },
     /** After the agent's @ changed. */
     addressStays: "O endereço de e-mail de {{name}} continua sendo {{address}}.",
@@ -8550,7 +8575,6 @@ export const ptBR = {
       rules: "Regras que as pessoas deram",
       rulesNote:
         "Cada regra vale para quem a deu, venha o pedido de onde vier. As do responsável ou de um admin valem para todos.",
-      rulesNoteRightHand: "As regras que você dá na sua DM valem só para você. Só você vê.",
       ruleBy: "De {{name}} · {{date}}",
       removeRule: "Remover",
       ruleRemoved: "Regra removida. Fica em Arquivadas se quiser de volta.",
@@ -20152,7 +20176,6 @@ export const ptBR = {
         unsafe: "Isto pode ofender ou prejudicar alguém, então não pode ir na assinatura. Mude para salvar.",
       },
       signatureUnchecked: "Não deu para verificar isto agora, então nada mudou. Tente de novo em um minuto.",
-      signatureLocked: "Este workspace usa uma assinatura só para todos os agentes.",
     },
     emailDomain: {
       invalid: "Digite um domínio seu, como example.com.",
@@ -25929,7 +25952,6 @@ export const ptBR = {
     cancel: "Cancelar a renovação",
     warning:
       "Seu plano continua com você e segue renovando, a não ser que você já tenha cancelado ou que o último pagamento tenha falhado. Use em outro workspace.",
-    deleting: "Seu plano continua com você e segue renovando. Use em outro workspace.",
     late: "O último pagamento do seu plano não passou, então ele termina com este workspace.",
     how: "Ele pode ir para outro workspace que você administra e que não tenha plano, com o mesmo cartão, o período já pago e a renovação, se ela ainda estiver ativa. Nada é cobrado agora e nada é reembolsado.",
     button: "Mover meu plano para {{name}}",

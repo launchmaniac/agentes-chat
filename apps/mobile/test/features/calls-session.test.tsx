@@ -273,6 +273,7 @@ test("Android's ongoing notification names the call and keeps its clock, and a c
   expect(posted.at(-1)).toEqual({
     callId: "call",
     text: "In a call",
+    name: "Direct call",
     place: "Direct call",
     face: "",
     since: since ?? 0,
@@ -486,9 +487,9 @@ test("an ordinary end closes its page by itself, one the person has to know of s
 test("the bar is over the pages while the call is on, which are laid out as under a taller status bar", async () => {
   const { SafeAreaInsetsContext, useSafeAreaInsets } = await import("react-native-safe-area-context");
   const Page = () => <p>top {useSafeAreaInsets().top}</p>;
-  const { useNoCallBar } = await import("../../src/features/calls/bar");
+  const { useNoTopBar } = await import("../../src/features/calls/bar");
   const Whole = () => {
-    useNoCallBar(true);
+    useNoTopBar(true);
     return null;
   };
   let whole: (on: boolean) => void = () => undefined;
@@ -536,6 +537,25 @@ test("the bar is over the pages while the call is on, which are laid out as unde
   await act(async () => void leaveCall());
   await settle();
   expect([bar(), words().includes("top 59")]).toEqual([0, true]);
+});
+
+test("with a call on the clock is white over the bar's green, and as on any page where an iPhone Duo has it over one", async () => {
+  const { SafeAreaInsetsContext } = await import("react-native-safe-area-context");
+  for (const [right, clock] of [
+    [0, "light"],
+    [84, "dark"],
+  ] as const) {
+    const insets = { top: right ? 0 : 59, bottom: 34, left: 0, right };
+    await inCall(
+      undefined,
+      <SafeAreaInsetsContext.Provider value={insets}>
+        <CallTop inside>{null}</CallTop>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    expect(phone.clock).toBe(clock);
+    await act(async () => void leaveCall());
+    await settle();
+  }
 });
 
 test("a microphone nobody hears says so with Try again, which opens it anew in the same call", async () => {

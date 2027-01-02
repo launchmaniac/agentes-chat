@@ -34,7 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { type AgentLookInput, lookOf } from "@/agent/looks";
-import { useCallBarRoom } from "@/features/calls/bar";
+import { useTopRoom } from "@/features/calls/bar";
 import { CodeWords } from "./CodeWords";
 import { activeWindowFold, TOAST_SIDE, toastInsets } from "./fold-room";
 import { Glass } from "./Glass";
@@ -42,12 +42,11 @@ import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { PRESS_DELAY } from "./PressScale";
 import { appColors, type Scheme, skyAccent, type ToastTone, toastToneOf, toneColor, withAccent } from "./palette";
-import { usePane } from "./pane";
 import { Text } from "./Text";
-import { useWindowFold } from "./TwoPane";
 import { motion, ThemeColorsOverride, useTheme } from "./theme";
 import { onAnchors, publishAnchor, publishedAnchors, snackbarFloor, type ToastAnchor } from "./toast-anchors";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
+import { useWindowFold } from "./WindowShape";
 
 export interface ToastInput {
   title: string;
@@ -163,10 +162,9 @@ export function useToastAnchor(anchor: ToastAnchor | null) {
 
 /**
  * Android: a bar docked at the foot of the screen it is drawn in, published while that screen is the one in view (a
- * screen pushed over it, or another tab, takes it back). `height`: the bar's, from that screen's bottom edge, which in
- * a pane (ADR 0212) stands over the window's by the pane's `below`. `keyboardLift`: a riding bar's, the `opened` offset
- * its sticky view is given, as it is (no `below` added: the conversation's `lift` holds it already). Draws nothing;
- * render it only on Android, so iOS's screens read no focus for it.
+ * screen pushed over it, or another tab, takes it back). `height`: the bar's, from the screen's bottom edge.
+ * `keyboardLift`: a riding bar's, the `opened` offset its sticky view is given. Draws nothing; render it only on
+ * Android, so iOS's screens read no focus for it.
  */
 export function ToastAnchorInView({
   height,
@@ -178,8 +176,7 @@ export function ToastAnchorInView({
   keyboardLift?: number;
 }) {
   const inView = useIsFocused();
-  const below = usePane()?.below ?? 0;
-  useToastAnchor(inView && height > 0 ? { height: height + below, ridesKeyboard, keyboardLift } : null);
+  useToastAnchor(inView && height > 0 ? { height, ridesKeyboard, keyboardLift } : null);
   return null;
 }
 
@@ -249,16 +246,16 @@ export function ToastHost({ children }: { children?: ReactNode }) {
 function ToastLayer({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  // Never on the call's own buttons.
-  const call = useCallBarRoom();
-  const sides = toastInsets(width, activeWindowFold(useWindowFold()));
+  // Never on a bar's own buttons (a call's, the dropped connection's).
+  const bars = useTopRoom();
+  const sides = toastInsets(width, activeWindowFold(useWindowFold()), insets);
   return (
     <TrueSheetOverlay>
       {/* As wide as the screen (or the half past the fold), the capsule centered in it: only the capsule takes a
           touch, the sides let it through. */}
       <GestureHandlerRootView
         pointerEvents="box-none"
-        style={[styles.layer, { top: insets.top + call + 6, left: sides.left, right: sides.right }]}
+        style={[styles.layer, { top: insets.top + bars + 6, left: sides.left, right: sides.right }]}
       >
         {children}
       </GestureHandlerRootView>
@@ -506,7 +503,7 @@ function rubberband(overshoot: number, dimension = 80, constant = 0.55) {
 function SnackbarLayer({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const sides = toastInsets(width, activeWindowFold(useWindowFold()));
+  const sides = toastInsets(width, activeWindowFold(useWindowFold()), insets);
   // The same list until an anchor comes or goes: the worklet below is made again only then.
   const anchors = useSyncExternalStore(onAnchors, publishedAnchors);
   const { height: keyboard, progress } = useKeyboardContext().reanimated;
